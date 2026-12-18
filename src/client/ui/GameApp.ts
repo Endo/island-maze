@@ -22,6 +22,7 @@ import { CharacterTurntablePreview } from '../diorama/CharacterModels';
 import {
   AnimalSpecies,
   CharacterAppearance,
+  DEFAULT_APPEARANCES,
   FUR_PALETTES,
   HEADBAND_COLORS,
   IDioramaRenderer,
@@ -2367,13 +2368,12 @@ export class GameApp {
       });
     } else if (action === 'pick-species') {
       const species = btn.dataset.species as AnimalSpecies;
-      const current = this.getActiveCustomizerProfile().appearance;
-      const palettes = FUR_PALETTES[species];
-      const furPaletteId = palettes.some((p) => p.id === current.furPaletteId)
-        ? current.furPaletteId
-        : palettes[0].id;
+      const preset = DEFAULT_APPEARANCES.find((a) => a.species === species);
+      const nextAppearance: CharacterAppearance = preset
+        ? { ...preset }
+        : { ...this.getActiveCustomizerProfile().appearance, species, furPaletteId: FUR_PALETTES[species][0].id };
       this.sound.playAnimalVoice(species);
-      this.applyAppearance({ ...current, species, furPaletteId });
+      this.applyAppearance(nextAppearance);
     } else if (action === 'pick-fur') {
       const furPaletteId = btn.dataset.furId;
       if (!furPaletteId) return;

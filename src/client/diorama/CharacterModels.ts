@@ -898,21 +898,31 @@ export function buildAnimalCharacterRig(
       }
     }
 
-    // Layered Riveted Shoulder Pauldrons with Double Gold Studs
-    const pauldronGeo = trackGeo(new RoundedBoxGeometry(0.084, 0.04, 0.125, 2, 0.016));
+    // Bigger Smooth Sculpted Layered Leather Shoulder Pauldrons (blending smoothly over the shoulder joint!)
+    const pauldronDomeGeo = trackGeo(new THREE.SphereGeometry(0.088, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62));
+    const pauldronRimGeo = trackGeo(new THREE.TorusGeometry(0.08, 0.011, 8, 18));
+    pauldronRimGeo.rotateX(Math.PI / 2);
     const rivetGeo = trackGeo(new THREE.SphereGeometry(0.009, 6, 6));
     for (const side of [-1, 1] as const) {
-      const pauldron = new THREE.Mesh(pauldronGeo, vestTrimMat);
-      pauldron.position.set(side * 0.145, 0.318, -0.01);
-      pauldron.rotation.z = -side * 0.3;
-      pauldron.castShadow = true;
-      bodyGroup.add(pauldron);
+      const pGrp = new THREE.Group();
+      pGrp.position.set(side * 0.168, 0.296, -0.008);
+      pGrp.rotation.z = -side * 0.44;
+      pGrp.scale.set(1.05, 0.78, 1.12);
 
-      for (const rz of [-0.045, 0.025]) {
+      const dome = new THREE.Mesh(pauldronDomeGeo, vestTrimMat);
+      dome.castShadow = true;
+      pGrp.add(dome);
+
+      const rim = new THREE.Mesh(pauldronRimGeo, darkLeatherMat);
+      rim.position.y = 0.012;
+      pGrp.add(rim);
+
+      for (const ang of [-0.55, 0, 0.55]) {
         const riv = new THREE.Mesh(rivetGeo, goldMat);
-        riv.position.set(side * 0.155, 0.33, rz);
-        bodyGroup.add(riv);
+        riv.position.set(Math.sin(ang) * 0.068, 0.044, -Math.cos(ang) * 0.068);
+        pGrp.add(riv);
       }
+      bodyGroup.add(pGrp);
     }
 
     // Twin Horizontal Leather Chest Clasp Straps across the green under-tunic split
@@ -992,7 +1002,7 @@ export function buildAnimalCharacterRig(
       bodyGroup.add(pg);
     }
 
-    // Little Corked Glass Adventure Potion Bottle tucked on left hip!
+    // Little Corked Glass Adventure Potion Bottle tucked on right hip (-X, distinct from Fox!)
     const potionGlassMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x38d9a9,
@@ -1004,16 +1014,16 @@ export function buildAnimalCharacterRig(
     const bottleGeo = trackGeo(new THREE.SphereGeometry(0.028, 10, 10));
     const bottle = new THREE.Mesh(bottleGeo, potionGlassMat);
     bottle.scale.set(0.95, 1.18, 0.95);
-    bottle.position.set(0.175, 0.195, -0.075);
+    bottle.position.set(-0.175, 0.195, -0.075);
     const corkGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.01, 0.022, 8));
     const cork = new THREE.Mesh(corkGeo, stitchMat);
-    cork.position.set(0.175, 0.23, -0.075);
+    cork.position.set(-0.175, 0.23, -0.075);
     bodyGroup.add(bottle, cork);
 
-    // Prominent Gleaming Brass Explorer Compass hanging at front-left hip
+    // Prominent Gleaming Brass Explorer Compass hanging at front-right hip (-X, opposite of Fox's pouch!)
     const compGroup = new THREE.Group();
-    compGroup.position.set(0.098, 0.126, -0.194);
-    compGroup.rotation.y = -0.35;
+    compGroup.position.set(-0.105, 0.126, -0.192);
+    compGroup.rotation.y = 0.38;
     const compRimGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.016, 18));
     compRimGeo.rotateX(Math.PI / 2);
     const compRim = new THREE.Mesh(compRimGeo, goldMat);
@@ -1181,24 +1191,38 @@ export function buildAnimalCharacterRig(
       eyeMeshes.push(eyeHolder);
     }
 
-    // Optional Sleek Rogue Headband (hidden when 'none', visible when player picks a color!)
-    const catBandGeo = trackGeo(new THREE.TorusGeometry(0.204, 0.028, 10, 26));
-    catBandGeo.rotateX(Math.PI / 2 - 0.1);
-    const catBand = new THREE.Mesh(catBandGeo, headbandMat);
-    catBand.scale.set(1.12, 1, 0.96);
-    catBand.position.set(0, 0.258, 0.004);
-    headbandGroup.add(catBand);
+    // Rogue Folded Handkerchief / Bandana Cap (draped crown cap + folded brim + triangular back kerchief!)
+    const kerchiefCrownGeo = trackGeo(
+      new THREE.SphereGeometry(0.214, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.44)
+    );
+    const kerchiefCrown = new THREE.Mesh(kerchiefCrownGeo, headbandMat);
+    kerchiefCrown.scale.set(1.13, 0.96, 1.0);
+    kerchiefCrown.position.set(0, 0.188, 0.012);
+    kerchiefCrown.rotation.x = 0.14;
+    kerchiefCrown.castShadow = true;
+    headbandGroup.add(kerchiefCrown);
 
-    const catKnotGeo = trackGeo(new THREE.SphereGeometry(0.032, 8, 8));
+    // Rolled handkerchief edge around the forehead & temples
+    const kerchiefFoldGeo = trackGeo(new THREE.TorusGeometry(0.202, 0.022, 10, 26));
+    kerchiefFoldGeo.rotateX(Math.PI / 2 - 0.14);
+    const kerchiefFold = new THREE.Mesh(kerchiefFoldGeo, headbandMat);
+    kerchiefFold.scale.set(1.12, 1, 0.98);
+    kerchiefFold.position.set(0, 0.252, 0.012);
+    headbandGroup.add(kerchiefFold);
+
+    // Triangular folded kerchief tail draping down the back of the head + knot
+    const drapeGeo = trackGeo(new THREE.ConeGeometry(0.115, 0.19, 4));
+    const drape = new THREE.Mesh(drapeGeo, headbandMat);
+    drape.position.set(0, 0.165, 0.205);
+    drape.rotation.set(-0.32, Math.PI / 4, 0);
+    drape.rotation.z = Math.PI;
+    drape.scale.set(1.15, 1, 0.28);
+    drape.castShadow = true;
+    headbandGroup.add(drape);
+
+    const catKnotGeo = trackGeo(new THREE.SphereGeometry(0.032, 10, 8));
     const catKnot = new THREE.Mesh(catKnotGeo, headbandMat);
-    catKnot.position.set(0, 0.245, 0.205);
-    const catRibGeo = trackGeo(new THREE.ConeGeometry(0.024, 0.11, 6));
-    for (const side of [-1, 1] as const) {
-      const cr = new THREE.Mesh(catRibGeo, headbandMat);
-      cr.position.set(side * 0.036, 0.2, 0.235);
-      cr.rotation.set(0.75, side * 0.25, side * 0.35);
-      headbandGroup.add(cr);
-    }
+    catKnot.position.set(0.06, 0.228, 0.204);
     headbandGroup.add(catKnot);
 
     // Perky Wide-Base Pointed Cat Ears with Soft Pink Inner Ears
@@ -1682,15 +1706,15 @@ export class CharacterTurntablePreview {
     this.pedestalGeos.push(topGeo, trimGeo, ringGeo, mossGeo);
     this.pedestalMats.push(topMat, trimMat, ringMat, mossMat);
 
-    // 3D curved bidirectional spin-orbit arrow floating around the front of the pedestal
+    // Discrete, slim 3D wrap-around spin-orbit arrow hugging the pedestal rim
     this.spinCueGroup = new THREE.Group();
     this.scene.add(this.spinCueGroup);
 
-    const cueRadius = 0.67;
-    const cueY = 0.015;
-    const halfArc = 0.64;
+    const cueRadius = 0.62;
+    const cueY = -0.02;
+    const halfArc = 1.48;
     const arcPts: THREE.Vector3[] = [];
-    const segs = 20;
+    const segs = 36;
     for (let i = 0; i <= segs; i++) {
       const th = -halfArc + (2 * halfArc * i) / segs;
       arcPts.push(
@@ -1702,19 +1726,20 @@ export class CharacterTurntablePreview {
       );
     }
     const arcCurve = new THREE.CatmullRomCurve3(arcPts);
-    const arcTubeGeo = new THREE.TubeGeometry(arcCurve, 24, 0.019, 10, false);
+    const arcTubeGeo = new THREE.TubeGeometry(arcCurve, 36, 0.0075, 8, false);
     const cueMat = new THREE.MeshStandardMaterial({
-      color: 0x2684eb,
-      emissive: 0x12529e,
-      emissiveIntensity: 0.22,
-      roughness: 0.28,
-      metalness: 0.12,
+      color: 0x3b8ce2,
+      emissive: 0x1c5ea8,
+      emissiveIntensity: 0.18,
+      roughness: 0.32,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.76,
     });
     const arcMesh = new THREE.Mesh(arcTubeGeo, cueMat);
-    arcMesh.castShadow = true;
     this.spinCueGroup.add(arcMesh);
 
-    const coneGeo = new THREE.ConeGeometry(0.052, 0.11, 12);
+    const coneGeo = new THREE.ConeGeometry(0.022, 0.05, 10);
     const upAxis = new THREE.Vector3(0, 1, 0);
 
     const leftTipTheta = -halfArc;
@@ -1730,7 +1755,6 @@ export class CharacterTurntablePreview {
       cueRadius * Math.cos(leftTipTheta)
     );
     leftCone.quaternion.setFromUnitVectors(upAxis, leftTangent);
-    leftCone.castShadow = true;
     this.spinCueGroup.add(leftCone);
 
     const rightTipTheta = halfArc;
@@ -1746,7 +1770,6 @@ export class CharacterTurntablePreview {
       cueRadius * Math.cos(rightTipTheta)
     );
     rightCone.quaternion.setFromUnitVectors(upAxis, rightTangent);
-    rightCone.castShadow = true;
     this.spinCueGroup.add(rightCone);
 
     this.pedestalGeos.push(arcTubeGeo, coneGeo);

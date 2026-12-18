@@ -1675,29 +1675,29 @@ export class DioramaRenderer implements IDioramaRenderer {
           scenery.add(tileClone);
         }
 
-        // Under-island 3D rocky cliff formations along coastal edges
+        // Coastal cliff rocks visibly hugging the waterline around the playable stone foundation
         if (isCoast && tile.kind !== 'crumble') {
           const coastDirs: { dx: number; dz: number; rot: number }[] = [];
-          if (nW) coastDirs.push({ dx: 0, dz: -0.26, rot: 0 });
-          if (sW) coastDirs.push({ dx: 0, dz: 0.26, rot: Math.PI });
-          if (eW) coastDirs.push({ dx: 0.26, dz: 0, rot: -Math.PI / 2 });
-          if (wW) coastDirs.push({ dx: -0.26, dz: 0, rot: Math.PI / 2 });
+          if (nW) coastDirs.push({ dx: 0, dz: -0.44, rot: 0 });
+          if (sW) coastDirs.push({ dx: 0, dz: 0.44, rot: Math.PI });
+          if (eW) coastDirs.push({ dx: 0.44, dz: 0, rot: -Math.PI / 2 });
+          if (wW) coastDirs.push({ dx: -0.44, dz: 0, rot: Math.PI / 2 });
 
           for (const cd of coastDirs) {
-            if (rng() > 0.72) continue;
-            const rockKeys: WorldModelKey[] = ['rockWide', 'rockLarge', 'rockSmall'];
+            if (rng() > 0.62) continue;
+            const rockKeys: WorldModelKey[] = ['rockWide', 'rockSmall', 'rockLarge'];
             const rKey = rockKeys[Math.floor(rng() * rockKeys.length)];
             const rockInst = worldAssets.instantiate(rKey, {
               tintColor: palette.cliff,
-              tintStrength: 0.42,
+              tintStrength: 0.36,
             });
             if (rockInst) {
               for (const m of rockInst.materials) this.trackMat(m);
-              const s = 0.44 + rng() * 0.16;
-              rockInst.group.scale.set(s, s * 0.62, s);
+              const s = 0.32 + rng() * 0.16;
+              rockInst.group.scale.set(s, s * 0.44, s);
               rockInst.group.position.set(
                 wx + cd.dx + (rng() - 0.5) * 0.18,
-                -0.74 - rng() * 0.1,
+                -0.34 - rng() * 0.06,
                 wz + cd.dz + (rng() - 0.5) * 0.18
               );
               rockInst.group.rotation.y = cd.rot + (rng() - 0.5) * 0.6;
@@ -1928,17 +1928,40 @@ export class DioramaRenderer implements IDioramaRenderer {
       return best;
     };
 
-    // 6. Scatter floating lagoon lilypads, water reeds & small coastal reef rocks just off the foam
-    const floraCount = level.biome === 'lagoon' ? 16 : 11;
+    // 6. Build Rich Organic Island Appendages Directly Fused to the Main Playable Structure!
+    const attachedSpots: { wx: number; wz: number }[] = [];
+    this.buildAttachedIslandTerrain(
+      scenery,
+      level,
+      solidCoords,
+      attachedSpots,
+      rng,
+      lanternGlowGeo,
+      lanternGlowMat,
+      crystalShardGeo,
+      crystalShardMat
+    );
+
+    const minDistToAnyLand = (wx: number, wz: number): number => {
+      let best = minDistToIsland(wx, wz);
+      for (const s of attachedSpots) {
+        const d = Math.hypot(wx - s.wx, wz - s.wz);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    // 7. Scatter gentle floating lilypads, water reeds & small reef stones naturally near coasts
+    const floraCount = level.biome === 'lagoon' ? 14 : 9;
     for (let i = 0; i < floraCount * 3 && this.floatingFlora.length < floraCount; i++) {
       if (solidCoords.length === 0) break;
       const anchor = solidCoords[Math.floor(rng() * solidCoords.length)];
       const ang = rng() * Math.PI * 2;
-      const dist = 0.92 + rng() * 0.85;
+      const dist = 1.05 + rng() * 1.15;
       const fx = anchor.wx + Math.cos(ang) * dist;
       const fz = anchor.wz + Math.sin(ang) * dist;
 
-      if (minDistToIsland(fx, fz) < 0.86) continue;
+      if (minDistToAnyLand(fx, fz) < 0.92) continue;
 
       const floraPool: WorldModelKey[] =
         level.biome === 'crystal'
@@ -1965,31 +1988,62 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 7. Build surrounding Biome Scenery Archipelago (safe >= 2.75u turquoise water moat!)
+    // 8. Place ONLY 1 or 2 Distinct, Asymmetric Distant Sea Features (Zero Symmetrical Rings!)
     const islandRadius = Math.max(level.width, level.height) * 0.5;
-    const isletCount = 6;
-    const baseAngleOffset = rng() * Math.PI * 2;
+    const scenarioType = Math.floor(rng() * 4);
+    const primaryAng = rng() * Math.PI * 2;
+    const distantFeatures: { ang: number; dist: number; kind: 'landmark' | 'rockReef' }[] = [];
 
-    for (let i = 0; i < isletCount; i++) {
-      const ang = baseAngleOffset + (i / isletCount) * Math.PI * 2 + (rng() - 0.5) * 0.36;
-      let dist = islandRadius + 2.95 + rng() * 1.65;
-      let ix = Math.cos(ang) * dist;
-      let iz = Math.sin(ang) * dist;
+    if (scenarioType === 0) {
+      // Rock reef on one side + distinct scenic island on the opposite-diagonal side
+      distantFeatures.push({ ang: primaryAng, dist: islandRadius + 3.4 + rng() * 0.9, kind: 'rockReef' });
+      distantFeatures.push({
+        ang: primaryAng + Math.PI * (0.82 + rng() * 0.36),
+        dist: islandRadius + 4.3 + rng() * 1.2,
+        kind: 'landmark',
+      });
+    } else if (scenarioType === 1) {
+      // Single memorable landmark island off one flank
+      distantFeatures.push({ ang: primaryAng, dist: islandRadius + 4.0 + rng() * 1.1, kind: 'landmark' });
+    } else if (scenarioType === 2) {
+      // Two asymmetric distant outcrops separated by ~115-155 deg
+      distantFeatures.push({ ang: primaryAng, dist: islandRadius + 4.4 + rng() * 1.1, kind: 'landmark' });
+      distantFeatures.push({
+        ang: primaryAng + (rng() > 0.5 ? 1 : -1) * (2.0 + rng() * 0.7),
+        dist: islandRadius + 3.2 + rng() * 0.8,
+        kind: 'rockReef',
+      });
+    } else {
+      // Open lagoon with 1-2 jagged coastal sea-stack reefs
+      distantFeatures.push({ ang: primaryAng, dist: islandRadius + 3.2 + rng() * 0.9, kind: 'rockReef' });
+      if (rng() > 0.35) {
+        distantFeatures.push({
+          ang: primaryAng + Math.PI * (0.7 + rng() * 0.55),
+          dist: islandRadius + 4.5 + rng() * 1.0,
+          kind: 'rockReef',
+        });
+      }
+    }
 
-      // Push outward if needed to guarantee crisp moat separation from every puzzle tile
+    for (let i = 0; i < distantFeatures.length; i++) {
+      const feat = distantFeatures[i];
+      let d = feat.dist;
+      let ix = Math.cos(feat.ang) * d;
+      let iz = Math.sin(feat.ang) * d;
       let safety = 0;
-      while (minDistToIsland(ix, iz) < 2.75 && safety < 5) {
-        dist += 0.65;
-        ix = Math.cos(ang) * dist;
-        iz = Math.sin(ang) * dist;
+      while (minDistToAnyLand(ix, iz) < 2.6 && safety < 5) {
+        d += 0.65;
+        ix = Math.cos(feat.ang) * d;
+        iz = Math.sin(feat.ang) * d;
         safety++;
       }
 
-      this.buildBiomeOutcropIslet(
+      this.buildDistantSeaFeature(
         scenery,
         level.biome,
         ix,
         iz,
+        feat.kind,
         i,
         rng,
         lanternGlowGeo,
@@ -1999,8 +2053,8 @@ export class DioramaRenderer implements IDioramaRenderer {
       );
     }
 
-    // 8. Drifting fluffy 3D low-poly sky clouds around outer horizon
-    const cloudCount = 5;
+    // 9. Subtle drifting fluffy 3D clouds far around the outer horizon
+    const cloudCount = 3;
     for (let i = 0; i < cloudCount; i++) {
       const cKey: WorldModelKey = i % 2 === 0 ? 'cloudBig' : 'cloudSmall';
       const cloudInst = worldAssets.instantiate(cKey, {
@@ -2009,11 +2063,11 @@ export class DioramaRenderer implements IDioramaRenderer {
       });
       if (!cloudInst) continue;
 
-      const cScale = 0.48 + rng() * 0.24;
+      const cScale = 0.45 + rng() * 0.22;
       cloudInst.group.scale.setScalar(cScale);
-      const baseAngle = (i / cloudCount) * Math.PI * 2 + rng() * 0.5;
-      const radius = islandRadius + 6.4 + rng() * 2.4;
-      const baseY = -0.95 + rng() * 1.35;
+      const baseAngle = primaryAng + (i / cloudCount) * Math.PI * 2 + rng() * 0.8;
+      const radius = islandRadius + 7.2 + rng() * 2.2;
+      const baseY = -0.95 + rng() * 1.25;
       cloudInst.group.rotation.y = rng() * Math.PI * 2;
       cloudInst.group.position.set(
         Math.cos(baseAngle) * radius,
@@ -2026,18 +2080,257 @@ export class DioramaRenderer implements IDioramaRenderer {
         group: cloudInst.group,
         baseAngle,
         radius,
-        speed: 0.018 + rng() * 0.014,
+        speed: 0.015 + rng() * 0.012,
         baseY,
         phase: rng() * Math.PI * 2,
       });
     }
   }
 
-  private buildBiomeOutcropIslet(
+  /**
+   * Builds lush, non-walkable rocky/grassy island shelves, cliffs, trees, wildflowers,
+   * and medieval ruins DIRECTLY fused to the outer edges of the playable stone maze.
+   * Tall props sit on the back/upper edges (North/West) so foreground tiles stay 100% unobstructed!
+   */
+  private buildAttachedIslandTerrain(
+    parent: THREE.Group,
+    level: LevelDef,
+    solidCoords: { wx: number; wz: number }[],
+    attachedSpots: { wx: number; wz: number }[],
+    rng: () => number,
+    lanternGlowGeo: THREE.BufferGeometry,
+    lanternGlowMat: THREE.Material,
+    crystalShardGeo: THREE.BufferGeometry,
+    crystalShardMat: THREE.Material
+  ): void {
+    const isPlayable = (gx: number, gy: number): boolean => {
+      if (gx < 0 || gy < 0 || gx >= level.width || gy >= level.height) return false;
+      const t = level.grid[gy][gx];
+      return t.kind !== 'water' || t.bridgeChannel !== undefined;
+    };
+
+    const isNearBounceOrBridge = (gx: number, gy: number): boolean => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = gx + dx;
+          const ny = gy + dy;
+          if (nx < 0 || ny < 0 || nx >= level.width || ny >= level.height) continue;
+          const t = level.grid[ny][nx];
+          if (t.kind === 'bounce' || t.bridgeChannel !== undefined) return true;
+        }
+      }
+      return false;
+    };
+
+    // Compute solid center to classify North/West (back) vs South/East (front) edges
+    let sumX = 0;
+    let sumZ = 0;
+    for (const c of solidCoords) {
+      sumX += c.wx;
+      sumZ += c.wz;
+    }
+    const centerX = solidCoords.length ? sumX / solidCoords.length : 0;
+    const centerZ = solidCoords.length ? sumZ / solidCoords.length : 0;
+
+    // Collect candidate water cells in a 2-tile outer halo around the playable structure
+    interface CandidateCell {
+      gx: number;
+      gy: number;
+      wx: number;
+      wz: number;
+      ring: 1 | 2;
+      isBackEdge: boolean;
+      score: number;
+    }
+    const candidates: CandidateCell[] = [];
+    const pad = 2;
+
+    // Randomize organic lobe direction per level so every level has a unique landmass shape!
+    const lobeAng1 = rng() * Math.PI * 2;
+    const lobeAng2 = lobeAng1 + 1.5 + rng() * 2.2;
+
+    for (let gy = -pad; gy < level.height + pad; gy++) {
+      for (let gx = -pad; gx < level.width + pad; gx++) {
+        if (isPlayable(gx, gy)) continue;
+        if (isNearBounceOrBridge(gx, gy)) continue;
+
+        let minGridDist = Infinity;
+        for (let sy = 0; sy < level.height; sy++) {
+          for (let sx = 0; sx < level.width; sx++) {
+            if (!isPlayable(sx, sy)) continue;
+            const d = Math.hypot(gx - sx, gy - sy);
+            if (d < minGridDist) minGridDist = d;
+          }
+        }
+        if (minGridDist > 2.35) continue;
+
+        const ring: 1 | 2 = minGridDist <= 1.45 ? 1 : 2;
+        const wx = this.gridToWorldX(gx);
+        const wz = this.gridToWorldZ(gy);
+        const cellAng = Math.atan2(wz - centerZ, wx - centerX);
+        const lobe1 = Math.max(0, Math.cos(cellAng - lobeAng1));
+        const lobe2 = Math.max(0, Math.cos(cellAng - lobeAng2));
+        // Camera looks from (+X, +Z) toward (-X, -Z), so North (-Z) & West (-X) are safe back edges for tall trees/cliffs
+        const isBackEdge = wz < centerZ - 0.1 || wx < centerX - 0.35;
+        const score = (ring === 1 ? 0.55 : 0.2) + Math.max(lobe1, lobe2 * 0.85) * 0.75 + rng() * 0.45;
+
+        candidates.push({ gx, gy, wx, wz, ring, isBackEdge, score });
+      }
+    }
+
+    // Sort organically and select rich attached terrain cells (scaled naturally by island size!)
+    candidates.sort((a, b) => b.score - a.score);
+    const targetCells = Math.min(candidates.length, Math.max(7, Math.floor(solidCoords.length * 0.85) + 4));
+    const placed: CandidateCell[] = [];
+    let landmarkPlaced = false;
+
+    const palette = BIOME_PALETTES[level.biome];
+
+    for (const c of candidates) {
+      if (placed.length >= targetCells) break;
+      // Keep spacing natural so large KayKit hills don't violently Z-fight each other
+      if (placed.some((p) => Math.hypot(p.wx - c.wx, p.wz - c.wz) < 0.92)) continue;
+      placed.push(c);
+
+      const jitterX = (rng() - 0.5) * 0.18;
+      const jitterZ = (rng() - 0.5) * 0.18;
+      const px = c.wx + jitterX;
+      const pz = c.wz + jitterZ;
+      attachedSpots.push({ wx: px, wz: pz });
+
+      const group = new THREE.Group();
+      group.position.set(px, -0.21, pz);
+      parent.add(group);
+
+      const addOnShelf = (
+        key: WorldModelKey,
+        ox: number,
+        oy: number,
+        oz: number,
+        scale: number,
+        rotY = rng() * Math.PI * 2,
+        tint?: number
+      ) => {
+        const inst = worldAssets.instantiate(
+          key,
+          tint !== undefined ? { tintColor: tint, tintStrength: 0.32 } : undefined
+        );
+        if (!inst) return null;
+        for (const m of inst.materials) this.trackMat(m);
+        inst.group.scale.setScalar(scale);
+        inst.group.position.set(ox, oy, oz);
+        inst.group.rotation.y = rotY;
+        group.add(inst.group);
+        return inst.group;
+      };
+
+      // Choose shelf base: lush grassy hills on Meadow/Lagoon, rugged terraced cliffs on Autumn/Crystal
+      const useTallBackFeature = c.isBackEdge && (c.ring === 2 || rng() < 0.58);
+
+      if (level.biome === 'meadow' || level.biome === 'lagoon') {
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.55) {
+          landmarkPlaced = true;
+          addOnShelf(rng() > 0.5 ? 'hillSingleA' : 'hillSingleB', 0, -0.02, 0, 1.18 + rng() * 0.18);
+          const landmarkKey: WorldModelKey =
+            level.biome === 'lagoon'
+              ? rng() > 0.5
+                ? 'wallDoorwayRound'
+                : 'fountainRound'
+              : (['towerBlue', 'wellBlue', 'windmillBlue', 'wallDoorwayRound'] as WorldModelKey[])[
+                  Math.floor(rng() * 4)
+                ];
+          const lScale =
+            landmarkKey === 'fountainRound'
+              ? 0.38
+              : landmarkKey === 'wallDoorwayRound'
+                ? 0.58
+                : landmarkKey === 'wellBlue'
+                  ? 0.62
+                  : 0.48;
+          addOnShelf(landmarkKey, 0, 0.28, 0, lScale, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('flower1Clump', 0.34, 0.24, 0.2, 0.36);
+        } else if (useTallBackFeature) {
+          const backPool: WorldModelKey[] =
+            level.biome === 'lagoon'
+              ? ['hillsATrees', 'mountainBGrass', 'hillsBTrees']
+              : ['hillsATrees', 'hillsBTrees', 'mountainAGrassTrees'];
+          const bKey = backPool[Math.floor(rng() * backPool.length)];
+          addOnShelf(bKey, 0, -0.04, 0, 0.72 + rng() * 0.22);
+          if (rng() < 0.65) {
+            addOnShelf('bushSmallFlowers', 0.36, 0.08, 0.28, 0.22);
+          }
+        } else {
+          // Low front/flank grassy terrace or mossy boulder shelf (NEVER blocks playable tiles!)
+          if (rng() < 0.65) {
+            addOnShelf(rng() > 0.5 ? 'hillSingleA' : 'hillSingleB', 0, -0.04, 0, 0.96 + rng() * 0.24);
+            const lowTop: WorldModelKey = (
+              ['flower1Clump', 'grassSmall', 'rockSingleC', 'bushSmallFlowers', 'barrel'] as WorldModelKey[]
+            )[Math.floor(rng() * 5)];
+            const s =
+              lowTop === 'bushSmallFlowers'
+                ? 0.22
+                : lowTop === 'rockSingleC'
+                  ? 0.85
+                  : lowTop === 'barrel'
+                    ? 0.78
+                    : 0.36;
+            addOnShelf(lowTop, (rng() - 0.5) * 0.2, 0.22, (rng() - 0.5) * 0.2, s);
+          } else {
+            addOnShelf(rng() > 0.5 ? 'rockWide' : 'rockSmall', 0, -0.08, 0, 0.58 + rng() * 0.2, rng() * Math.PI * 2, palette.cliff);
+            addOnShelf('grassSmall', 0.14, 0.2, 0.1, 0.32);
+          }
+        }
+      } else if (level.biome === 'autumn') {
+        if (useTallBackFeature) {
+          const baseKey: WorldModelKey = rng() > 0.45 ? 'hillSingleA' : 'rockWide';
+          addOnShelf(baseKey, 0, -0.04, 0, baseKey === 'rockWide' ? 0.78 : 1.15);
+          if (rng() < 0.68) {
+            addOnShelf('mapleTree', (rng() - 0.5) * 0.16, 0.24, (rng() - 0.5) * 0.16, 0.22 + rng() * 0.07);
+          } else {
+            addOnShelf('wallBroken', 0, 0.24, 0, 0.52);
+            const l = addOnShelf('lantern', 0.26, 0.24, 0.14, 0.38);
+            if (l) {
+              const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+              orb.position.set(0.26, 0.68, 0.14);
+              group.add(orb);
+            }
+          }
+        } else {
+          addOnShelf(rng() > 0.5 ? 'hillSingleB' : 'rockSmall', 0, -0.06, 0, 0.88 + rng() * 0.2);
+          addOnShelf(rng() > 0.45 ? 'flower3Clump' : 'rockSingleE', 0.1, 0.22, 0.08, rng() > 0.45 ? 0.36 : 0.78);
+        }
+      } else {
+        // Crystal Ruins: rugged slate-indigo cliff ledges with glowing crystal clusters & ancient pillars
+        addOnShelf(useTallBackFeature ? 'rockLarge' : 'rockSmall', 0, -0.08, 0, useTallBackFeature ? 0.68 : 0.58, rng() * Math.PI * 2, palette.cliff);
+        if (useTallBackFeature) {
+          if (!landmarkPlaced && rng() < 0.55) {
+            landmarkPlaced = true;
+            addOnShelf('wallDoorwayRound', 0, 0.26, 0, 0.62, Math.atan2(centerX - px, centerZ - pz));
+          } else {
+            addOnShelf('pillarStone', (rng() - 0.5) * 0.15, 0.24, (rng() - 0.5) * 0.15, 0.52);
+          }
+        }
+        const crystal = new THREE.Mesh(crystalShardGeo, crystalShardMat);
+        const cs = 0.85 + rng() * 0.55;
+        crystal.scale.set(0.7 * cs, 1.5 * cs, 0.7 * cs);
+        crystal.position.set((rng() - 0.5) * 0.3, 0.28, (rng() - 0.5) * 0.3);
+        crystal.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI, (rng() - 0.5) * 0.35);
+        crystal.castShadow = true;
+        group.add(crystal);
+      }
+    }
+  }
+
+  /**
+   * Builds a single distinct distant sea feature (either a jagged rock reef or a scenic landmark islet)
+   * with NO artificial flat white ring halo around it.
+   */
+  private buildDistantSeaFeature(
     parent: THREE.Group,
     biome: BiomeTheme,
     ix: number,
     iz: number,
+    kind: 'landmark' | 'rockReef',
     index: number,
     rng: () => number,
     lanternGlowGeo: THREE.BufferGeometry,
@@ -2046,19 +2339,25 @@ export class DioramaRenderer implements IDioramaRenderer {
     crystalShardMat: THREE.Material
   ): void {
     const islet = new THREE.Group();
-    islet.position.set(ix, -0.21, iz);
+    islet.position.set(ix, -0.22, iz);
     parent.add(islet);
 
+    const palette = BIOME_PALETTES[biome];
     const addProp = (
       key: WorldModelKey,
       px: number,
       py: number,
       pz: number,
       scale: number,
-      rotY = rng() * Math.PI * 2
+      rotY = rng() * Math.PI * 2,
+      tint?: number
     ): THREE.Group | null => {
-      const inst = worldAssets.instantiate(key);
+      const inst = worldAssets.instantiate(
+        key,
+        tint !== undefined ? { tintColor: tint, tintStrength: 0.32 } : undefined
+      );
       if (!inst) return null;
+      for (const m of inst.materials) this.trackMat(m);
       inst.group.scale.setScalar(scale);
       inst.group.position.set(px, py, pz);
       inst.group.rotation.y = rotY;
@@ -2066,119 +2365,53 @@ export class DioramaRenderer implements IDioramaRenderer {
       return inst.group;
     };
 
-    // Subtle foam halo ring around each background islet
-    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.88, 1.04, 18));
-    ringGeo.rotateX(-Math.PI / 2);
-    const foamHalo = new THREE.Mesh(ringGeo, this.foamMat);
-    foamHalo.position.y = 0.055;
-    const haloScale = 0.92 + rng() * 0.35;
-    foamHalo.scale.set(haloScale, 1, haloScale);
-    islet.add(foamHalo);
+    if (kind === 'rockReef') {
+      // Natural asymmetric sea-stack rock formation + water flora
+      addProp('rockLarge', 0, -0.1, 0, 0.75 + rng() * 0.25, rng() * Math.PI * 2, palette.cliff);
+      addProp('rockSmall', 0.65, -0.12, 0.28, 0.52 + rng() * 0.18, rng() * Math.PI * 2, palette.cliff);
+      addProp('rockSingleC', -0.58, -0.02, -0.22, 0.95);
+      if (biome === 'crystal') {
+        const crystal = new THREE.Mesh(crystalShardGeo, crystalShardMat);
+        crystal.scale.set(0.95, 2.2, 0.95);
+        crystal.position.set(0.18, 0.42, -0.1);
+        crystal.rotation.set(0.18, 0.8, -0.22);
+        crystal.castShadow = true;
+        islet.add(crystal);
+      } else {
+        addProp('waterplantA', -0.78, 0.04, 0.35, 1.5);
+        addProp('waterlilyB', 0.88, 0.045, -0.32, 1.45);
+      }
+      return;
+    }
 
+    // Scenic distant landmark island (varied per biome)
     if (biome === 'meadow') {
-      const bases: WorldModelKey[] = [
-        'hillsATrees',
-        'hillsBTrees',
-        'mountainAGrassTrees',
-        'hillSingleA',
-        'hillSingleB',
-      ];
-      const baseKey = bases[index % bases.length];
-      const baseScale = baseKey.startsWith('hillSingle') ? 1.35 : 0.95 + rng() * 0.2;
-      addProp(baseKey, 0, -0.06, 0, baseScale);
-
-      if (baseKey.startsWith('hillSingle')) {
-        if (index % 3 === 0) {
-          addProp('towerBlue', 0, 0.28, 0, 0.56, Math.atan2(-ix, -iz));
-          addProp('barrel', 0.36, 0.26, 0.22, 0.85);
-        } else if (index % 3 === 1) {
-          addProp('wellBlue', -0.06, 0.28, 0.04, 0.72);
-          addProp('bushSmallFlowers', 0.36, 0.25, -0.18, 0.26);
-        } else {
-          addProp('windmillBlue', 0, 0.3, 0, 0.68, Math.atan2(-ix, -iz));
-          addProp('flower1Clump', 0.38, 0.26, 0.22, 0.42);
-        }
-      } else {
-        addProp('flower1Clump', 0.48, 0.08, 0.35, 0.42);
-        addProp('rockSingleC', -0.62, 0.02, 0.44, 0.95);
-      }
+      addProp('hillsATrees', 0, -0.06, 0, 1.05 + rng() * 0.18);
+      addProp(index % 2 === 0 ? 'towerBlue' : 'windmillBlue', 0.18, 0.34, -0.1, 0.56, Math.atan2(-ix, -iz));
+      addProp('rockSmall', -0.75, -0.12, 0.42, 0.48, rng() * Math.PI * 2, palette.cliff);
     } else if (biome === 'lagoon') {
-      const bases: WorldModelKey[] = [
-        'mountainBGrass',
-        'hillSingleA',
-        'hillsATrees',
-        'hillSingleB',
-      ];
-      const baseKey = bases[index % bases.length];
-      const baseScale = baseKey.startsWith('hillSingle') ? 1.38 : 0.92 + rng() * 0.18;
-      addProp(baseKey, 0, -0.05, 0, baseScale);
-
-      if (baseKey.startsWith('hillSingle')) {
-        if (index % 2 === 0) {
-          addProp('wallDoorwayRound', 0, 0.28, 0, 0.68, Math.atan2(-ix, -iz));
-          const lant = addProp('lantern', 0.36, 0.28, 0.2, 0.42);
-          if (lant) {
-            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
-            orb.position.set(0.36, 0.76, 0.2);
-            islet.add(orb);
-          }
-        } else {
-          addProp('fountainRound', 0, 0.28, 0, 0.46);
-          addProp('bushSmallFlowers', -0.4, 0.26, 0.24, 0.26);
-        }
-      }
-      addProp('waterlilyB', 0.95, 0.045, 0.32, 1.5);
-      addProp('waterplantA', -0.88, 0.04, -0.35, 1.45);
+      addProp('mountainBGrass', 0, -0.06, 0, 0.92 + rng() * 0.18);
+      addProp('wallDoorwayRound', -0.1, 0.38, 0.12, 0.64, Math.atan2(-ix, -iz));
+      addProp('waterlilyA', 0.95, 0.045, 0.45, 1.6);
+      addProp('waterlilyB', -0.92, 0.045, -0.38, 1.5);
     } else if (biome === 'autumn') {
-      const bases: WorldModelKey[] = ['hillSingleA', 'mountainC', 'hillSingleB', 'rockWide'];
-      const baseKey = bases[index % bases.length];
-      const baseScale = baseKey === 'mountainC' ? 0.88 : 1.32;
-      addProp(baseKey, 0, -0.06, 0, baseScale);
-
-      if (baseKey !== 'mountainC') {
-        addProp('mapleTree', -0.1, 0.24, -0.05, 0.28 + rng() * 0.08);
-        if (index % 2 === 0) {
-          addProp('wallBroken', 0.32, 0.24, 0.18, 0.56);
-          addProp('barrel', -0.34, 0.24, 0.24, 0.85);
-        } else {
-          const lant = addProp('lantern', 0.34, 0.24, 0.16, 0.44);
-          if (lant) {
-            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
-            orb.position.set(0.34, 0.74, 0.16);
-            islet.add(orb);
-          }
-          addProp('flower3Clump', -0.28, 0.24, 0.28, 0.42);
-        }
-      } else {
-        addProp('mapleTree', 0.12, 0.75, 0.05, 0.24);
+      addProp('hillSingleA', 0, -0.06, 0, 1.45);
+      addProp('mapleTree', -0.12, 0.28, -0.08, 0.32);
+      const lant = addProp('lantern', 0.42, 0.28, 0.2, 0.46);
+      if (lant) {
+        const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+        orb.position.set(0.42, 0.8, 0.2);
+        islet.add(orb);
       }
+      addProp('barrel', -0.4, 0.26, 0.28, 0.9);
     } else {
-      // Crystal Ruins biome
-      const bases: WorldModelKey[] = ['mountainC', 'rockLarge', 'rockWide'];
-      const baseKey = bases[index % bases.length];
-      const baseScale = baseKey === 'mountainC' ? 0.86 : 1.12;
-      addProp(baseKey, 0, -0.08, 0, baseScale);
-
-      if (index % 3 === 0) {
-        addProp('wallDoorwayRound', 0, 0.35, 0, 0.72, Math.atan2(-ix, -iz));
-      } else if (index % 3 === 1) {
-        addProp('towerBaseBlue', 0, 0.26, 0, 0.58);
-      } else {
-        addProp('pillarStone', -0.24, 0.32, 0.08, 0.62);
-        addProp('pillarStone', 0.24, 0.32, -0.08, 0.48);
-      }
-
-      // Glowing crystal clusters emerging from the ruin islet
+      addProp('mountainC', 0, -0.08, 0, 0.92);
+      addProp('towerBaseBlue', 0, 0.42, 0, 0.55);
       for (let c = 0; c < 2; c++) {
         const crystal = new THREE.Mesh(crystalShardGeo, crystalShardMat);
-        const cs = 1.1 + rng() * 0.8;
-        crystal.scale.set(0.75 * cs, 1.8 * cs, 0.75 * cs);
-        crystal.position.set(
-          (c === 0 ? 0.46 : -0.44) + (rng() - 0.5) * 0.15,
-          0.36 + rng() * 0.16,
-          (rng() - 0.5) * 0.4
-        );
-        crystal.rotation.set((rng() - 0.5) * 0.4, rng() * Math.PI, (rng() - 0.5) * 0.4);
+        crystal.scale.set(0.9, 2.0, 0.9);
+        crystal.position.set(c === 0 ? 0.52 : -0.48, 0.38, (c === 0 ? 1 : -1) * 0.22);
+        crystal.rotation.set(0.2, c * 1.4, -0.2);
         crystal.castShadow = true;
         islet.add(crystal);
       }
