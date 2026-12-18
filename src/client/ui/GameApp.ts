@@ -2003,7 +2003,11 @@ export class GameApp {
       this.sound.setMusicEnabled(next);
       this.sound.playMenuClick();
       this.syncMusicContext();
-      this.renderStageOverlay();
+      if (this.showStartScreen) {
+        this.renderStartScreenOverlay();
+      } else {
+        this.renderStageOverlay();
+      }
       if (this.openModal !== 'none') {
         this.renderModal();
       }
@@ -2388,8 +2392,9 @@ export class GameApp {
       this.storage.setMusicEnabled(next);
       this.sound.setMusicEnabled(next);
       this.sound.playMenuClick();
+      this.syncMusicContext();
       if (this.showStartScreen) {
-        this.renderStageOverlay();
+        this.renderStartScreenOverlay();
       }
       this.renderModal();
     } else if (action === 'select-level') {
