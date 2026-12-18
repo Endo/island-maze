@@ -3133,75 +3133,97 @@ export class DioramaRenderer implements IDioramaRenderer {
   // ---------------------------------------------------------------------------
 
   /**
-   * Generates a 100% seamless tiling 256x256 tangent-space ocean wave normal map
-   * with wave height packed into the alpha channel. Built from 20 integer-frequency
-   * trochoidal/sharp-crested wave components spanning broad swells down to fine ripples.
+   * Generates a 100% seamless tiling 256x256 stylized water-detail texture:
+   *  R = Voronoi cellular water-ripple web (Wind Waker / Tunic style)
+   *  G = Smooth low-frequency organic wave-warp & wave-cap break mask
+   *  B = Medium-frequency chop variation
    */
   private createWaterNormalTexture(): THREE.DataTexture {
     const size = 256;
     const data = new Uint8Array(size * size * 4);
-    const rng = makeSeededRng(77419);
+    const rng = makeSeededRng(41983);
 
-    // 20 periodic wavelets with integer (kx, ky) so wrapping across [0, 1) has ZERO seams
-    const waves: { kx: number; ky: number; amp: number; phase: number }[] = [
-      // Broad swells
-      { kx: 1, ky: 2, amp: 0.24, phase: rng() * Math.PI * 2 },
-      { kx: 2, ky: -1, amp: 0.22, phase: rng() * Math.PI * 2 },
-      { kx: 3, ky: 1, amp: 0.18, phase: rng() * Math.PI * 2 },
-      { kx: -2, ky: 3, amp: 0.16, phase: rng() * Math.PI * 2 },
-      // Medium sea chop
-      { kx: 4, ky: 2, amp: 0.13, phase: rng() * Math.PI * 2 },
-      { kx: -3, ky: 5, amp: 0.12, phase: rng() * Math.PI * 2 },
-      { kx: 5, ky: -3, amp: 0.11, phase: rng() * Math.PI * 2 },
-      { kx: 6, ky: 3, amp: 0.095, phase: rng() * Math.PI * 2 },
-      { kx: -5, ky: -4, amp: 0.09, phase: rng() * Math.PI * 2 },
-      { kx: 3, ky: 7, amp: 0.08, phase: rng() * Math.PI * 2 },
-      { kx: 7, ky: -2, amp: 0.075, phase: rng() * Math.PI * 2 },
-      { kx: -6, ky: 5, amp: 0.07, phase: rng() * Math.PI * 2 },
-      // Fine capillary water facets / ripples
-      { kx: 9, ky: 4, amp: 0.055, phase: rng() * Math.PI * 2 },
-      { kx: -8, ky: 7, amp: 0.05, phase: rng() * Math.PI * 2 },
-      { kx: 11, ky: -5, amp: 0.045, phase: rng() * Math.PI * 2 },
-      { kx: -7, ky: -10, amp: 0.042, phase: rng() * Math.PI * 2 },
-      { kx: 13, ky: 6, amp: 0.036, phase: rng() * Math.PI * 2 },
-      { kx: -12, ky: 9, amp: 0.032, phase: rng() * Math.PI * 2 },
-      { kx: 15, ky: -8, amp: 0.028, phase: rng() * Math.PI * 2 },
-      { kx: -14, ky: -11, amp: 0.024, phase: rng() * Math.PI * 2 },
-    ];
+    // 7x7 tileable jittered Voronoi cell grid for clean organic water-web ridges
+    const cells = 7;
+    const ptsX = new Float32Array(cells * cells);
+    const ptsY = new Float32Array(cells * cells);
+    for (let cy = 0; cy < cells; cy++) {
+      for (let cx = 0; cx < cells; cx++) {
+        const idx = cy * cells + cx;
+        ptsX[idx] = (cx + 0.16 + rng() * 0.68) / cells;
+        ptsY[idx] = (cy + 0.16 + rng() * 0.68) / cells;
+      }
+    }
 
+    // Periodic smooth noise harmonics for G (warp/break mask) and B (chop)
     const TWO_PI = Math.PI * 2;
-    const slopeScale = 0.24;
+    const gWaves = [
+      { kx: 1, ky: 1, a: 0.36, p: rng() * TWO_PI },
+      { kx: 2, ky: -1, a: 0.28, p: rng() * TWO_PI },
+      { kx: -1, ky: 2, a: 0.24, p: rng() * TWO_PI },
+      { kx: 3, ky: 1, a: 0.16, p: rng() * TWO_PI },
+      { kx: -2, ky: -3, a: 0.14, p: rng() * TWO_PI },
+    ];
+    const bWaves = [
+      { kx: 3, ky: -2, a: 0.34, p: rng() * TWO_PI },
+      { kx: -4, ky: 2, a: 0.26, p: rng() * TWO_PI },
+      { kx: 2, ky: 5, a: 0.22, p: rng() * TWO_PI },
+      { kx: 5, ky: 3, a: 0.18, p: rng() * TWO_PI },
+    ];
 
     for (let y = 0; y < size; y++) {
       const v = y / size;
+      const cellY = Math.floor(v * cells);
       for (let x = 0; x < size; x++) {
         const u = x / size;
-        let h = 0;
-        let dhdu = 0;
-        let dhdv = 0;
+        const cellX = Math.floor(u * cells);
 
-        for (let i = 0; i < waves.length; i++) {
-          const w = waves[i];
-          const p = TWO_PI * (w.kx * u + w.ky * v) + w.phase;
-          // Sharp-crested ocean wave profile: sin(p) + 0.30 * sin(2p)
-          h += w.amp * (Math.sin(p) + 0.3 * Math.sin(2 * p));
-          const dp = w.amp * (Math.cos(p) + 0.6 * Math.cos(2 * p));
-          dhdu += dp * w.kx;
-          dhdv += dp * w.ky;
+        // Compute F1 & F2 Voronoi distances (toroidal wrap -> 100% seamless!)
+        let d1 = 99;
+        let d2 = 99;
+        for (let oy = -1; oy <= 1; oy++) {
+          const ny = (cellY + oy + cells) % cells;
+          for (let ox = -1; ox <= 1; ox++) {
+            const nx = (cellX + ox + cells) % cells;
+            const pIdx = ny * cells + nx;
+            let dx = ptsX[pIdx] - u;
+            let dy = ptsY[pIdx] - v;
+            if (dx > 0.5) dx -= 1;
+            if (dx < -0.5) dx += 1;
+            if (dy > 0.5) dy -= 1;
+            if (dy < -0.5) dy += 1;
+            const dist = Math.hypot(dx, dy) * cells;
+            if (dist < d1) {
+              d2 = d1;
+              d1 = dist;
+            } else if (dist < d2) {
+              d2 = dist;
+            }
+          }
         }
+        // Thin crisp ridge right along cell borders (F2 - F1 near 0 -> bright web line)
+        const edge = Math.max(0, Math.min(1, 1 - (d2 - d1) * 2.6));
+        const rVal = Math.round(edge * edge * 255);
 
-        const nx = -dhdu * slopeScale;
-        const ny = -dhdv * slopeScale;
-        const nz = 1.0;
-        const invLen = 1 / Math.hypot(nx, ny, nz);
+        let gSum = 0;
+        for (let i = 0; i < gWaves.length; i++) {
+          const w = gWaves[i];
+          gSum += w.a * Math.sin(TWO_PI * (w.kx * u + w.ky * v) + w.p);
+        }
+        const gVal = Math.round(Math.max(0, Math.min(1, gSum * 0.45 + 0.5)) * 255);
+
+        let bSum = 0;
+        for (let i = 0; i < bWaves.length; i++) {
+          const w = bWaves[i];
+          bSum += w.a * Math.sin(TWO_PI * (w.kx * u + w.ky * v) + w.p);
+        }
+        const bVal = Math.round(Math.max(0, Math.min(1, bSum * 0.48 + 0.5)) * 255);
 
         const idx = (y * size + x) * 4;
-        data[idx] = Math.max(0, Math.min(255, Math.round((nx * invLen * 0.5 + 0.5) * 255)));
-        data[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * invLen * 0.5 + 0.5) * 255)));
-        data[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * invLen * 0.5 + 0.5) * 255)));
-        // Pack normalized crest height into alpha [0..255]
-        const hNorm = Math.max(0, Math.min(1, h * 0.42 + 0.5));
-        data[idx + 3] = Math.round(hNorm * 255);
+        data[idx] = rVal;
+        data[idx + 1] = gVal;
+        data[idx + 2] = bVal;
+        data[idx + 3] = 255;
       }
     }
 
@@ -3216,25 +3238,24 @@ export class DioramaRenderer implements IDioramaRenderer {
   }
 
   /**
-   * Realistic, mobile-fast 4-layer normal-mapped ocean shader (inspired by Three.js Water.js,
-   * without the expensive second-pass scene reflection render): 1 draw call, 2 triangles,
-   * real 3D sunlit wave facets, Fresnel sky reflections, dancing sun glints, and choppy whitecaps.
+   * Stylized matte-satin isometric ocean shader (Wind Waker / Tunic aesthetic):
+   * Zero mirror gloss, clean directional rolling wave ridges, broken white wave-cap curls,
+   * subtle drifting cellular water-web texture, and ultra-fast (1 draw call, 2 texture fetches).
    */
   private createOceanMaterial(
     palette: BiomePalette,
-    normalMap: THREE.DataTexture
+    waterTex: THREE.DataTexture
   ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
-        uNormalMap: { value: normalMap },
+        uWaterTex: { value: waterTex },
         uDeepColor: { value: new THREE.Color(palette.waterDeep) },
         uMidColor: { value: new THREE.Color(palette.waterMid) },
         uCrestColor: { value: new THREE.Color(palette.waterCrest) },
         uSkyColor: { value: new THREE.Color(palette.sky) },
         uSunColor: { value: new THREE.Color(palette.sunColor) },
         uFoamColor: { value: new THREE.Color(palette.foam) },
-        uSunDir: { value: new THREE.Vector3(7.5, 13.5, 8.5).normalize() },
         uViewDir: { value: new THREE.Vector3(0.5, 0.72, 0.5).normalize() },
       },
       vertexShader: /* glsl */ `
@@ -3248,72 +3269,56 @@ export class DioramaRenderer implements IDioramaRenderer {
       fragmentShader: /* glsl */ `
         precision mediump float;
         uniform float uTime;
-        uniform sampler2D uNormalMap;
+        uniform sampler2D uWaterTex;
         uniform vec3 uDeepColor;
         uniform vec3 uMidColor;
         uniform vec3 uCrestColor;
-        uniform vec3 uSkyColor;
-        uniform vec3 uSunColor;
         uniform vec3 uFoamColor;
-        uniform vec3 uSunDir;
-        uniform vec3 uViewDir;
         varying vec3 vWorldPos;
 
         void main() {
           vec2 wp = vWorldPos.xz;
           float t = uTime;
 
-          // 4 prime-ratio scrolling normal layers (Three.js Water.js technique):
-          // eliminates tiling completely & creates organic flowing currents + random chop
-          vec2 uv0 = wp * 0.145 + vec2(t * 0.032, t * 0.022);
-          vec2 uv1 = wp * 0.193 + vec2(-t * 0.021, t * 0.036);
-          vec2 uv2 = wp * 0.340 + vec2(t * 0.048, -t * 0.019);
-          vec2 uv3 = wp * 0.078 + vec2(t * 0.016, t * 0.013);
+          // Prevailing ocean wave direction (rolling steadily from NW -> SE across the diorama)
+          vec2 flow = vec2(0.74, 0.67);
+          vec2 perp = vec2(-0.67, 0.74);
 
-          vec4 s0 = texture2D(uNormalMap, uv0);
-          vec4 s1 = texture2D(uNormalMap, uv1);
-          vec4 s2 = texture2D(uNormalMap, uv2);
-          vec4 s3 = texture2D(uNormalMap, uv3);
+          // Just 2 fast texture samples for organic water-web texture & wave break-up
+          vec3 sA = texture2D(uWaterTex, wp * 0.135 - flow * (t * 0.042)).rgb;
+          vec3 sB = texture2D(uWaterTex, wp * 0.195 - flow * (t * 0.028) + perp * (t * 0.014) + vec2(0.37, 0.61)).rgb;
 
-          // Combine 4 wave normal layers into a crisp 3D surface normal
-          vec3 nSum = (s0.xyz + s1.xyz + s2.xyz + s3.xyz) * 0.5 - 1.0;
-          vec3 surfaceNormal = normalize(vec3(nSum.x * 2.35, max(0.35, nSum.z * 0.75 + 0.35), nSum.y * 2.35));
+          // Gentle organic curve so rolling waves bend naturally instead of forming straight stripes
+          float curve = (sA.g - 0.5) * 1.45 + (sB.b - 0.5) * 0.55;
+          float along = dot(wp, flow) + curve;
+          float across = dot(wp, perp);
 
-          // Combined wave height from the 4 layers' alpha channels [0..1]
-          float waveHeight = (s0.a * 0.30 + s1.a * 0.28 + s2.a * 0.22 + s3.a * 0.20);
+          // Two clear, readable rolling wave trains marching steadily across the sea
+          float w1 = sin(along * 1.38 - t * 1.85);
+          float w2 = sin(along * 0.94 + across * 0.20 - t * 1.30 + 2.1);
+          float waveBlend = w1 * 0.64 + w2 * 0.36;
 
-          // Directional sun diffuse lighting on wave slopes (bright sunward face, dark trough!)
-          float ndl = max(dot(surfaceNormal, uSunDir), 0.0);
-          float diffuse = 0.42 + 0.58 * ndl;
+          // Subtle depth between deeper troughs and brighter sunlit wave ridges (matte, NO gloss!)
+          float troughToRidge = smoothstep(-0.78, 0.72, waveBlend);
+          vec3 col = mix(uDeepColor, uMidColor, 0.32 + 0.68 * troughToRidge);
 
-          // Crisp sunlit specular sparkles + broader water sheen off individual wave facets
-          vec3 reflDir = reflect(-uSunDir, surfaceNormal);
-          float specAlign = max(dot(uViewDir, reflDir), 0.0);
-          float sunSparkle = pow(specAlign, 72.0) * 1.15;
-          float sunSheen = pow(specAlign, 12.0) * 0.24;
+          // Soft sunlit aqua lip along the front crest of each rolling wave
+          float ridgeLip = smoothstep(0.46, 0.92, waveBlend);
+          col = mix(col, uCrestColor, ridgeLip * 0.42);
 
-          // Fresnel reflectance: steeper wave angles reflect bright sky, deep troughs show sea color
-          float ndv = max(dot(surfaceNormal, uViewDir), 0.0);
-          float fresnel = 0.16 + 0.64 * pow(1.0 - ndv, 3.5);
+          // Subtle Wind-Waker / Tunic drifting cellular water-web texture (matte, non-glossy)
+          float web = smoothstep(0.42, 0.88, sA.r * 0.58 + sB.r * 0.42);
+          col = mix(col, uCrestColor, web * 0.18);
 
-          // Water body color: deep shaded troughs -> mid sea -> bright aqua subsurface scatter on crests
-          vec3 waterBody = mix(uDeepColor, uMidColor, smoothstep(0.28, 0.66, waveHeight) * diffuse);
-          float sss = smoothstep(0.56, 0.84, waveHeight) * (0.45 + 0.55 * ndl);
-          waterBody = mix(waterBody, uCrestColor, sss * 0.55);
+          // Crisp, short, broken white foam wave-crest curls riding the top of rolling waves
+          float breakMask1 = smoothstep(0.46, 0.72, sA.g * 0.58 + sB.b * 0.42);
+          float cap1 = smoothstep(0.84, 0.96, w1) * breakMask1;
 
-          // Sky reflection tinted gently by wave slope
-          vec3 skyRefl = mix(uMidColor * 1.18, uSkyColor, 0.68);
-          vec3 col = mix(waterBody, skyRefl, fresnel * 0.72);
+          float breakMask2 = smoothstep(0.52, 0.78, sB.g * 0.62 + sA.b * 0.38);
+          float cap2 = smoothstep(0.87, 0.97, w2) * breakMask2 * 0.78;
 
-          // Add sunlit sheen & dancing specular sparkles
-          col += uSunColor * (sunSheen + sunSparkle);
-
-          // Organic broken whitecap foam on steep, colliding wave peaks
-          float steepness = length(surfaceNormal.xz);
-          float foamMask = smoothstep(0.60, 0.76, waveHeight) * smoothstep(0.34, 0.58, steepness);
-          float fineSpray = smoothstep(0.65, 0.82, s2.a) * smoothstep(0.54, 0.72, waveHeight) * 0.55;
-          float foam = clamp(foamMask * 0.92 + fineSpray, 0.0, 0.90);
-          col = mix(col, uFoamColor, foam);
+          float whiteCaps = clamp(cap1 * 0.86 + cap2 * 0.68, 0.0, 0.88);
+          col = mix(col, uFoamColor, whiteCaps);
 
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
