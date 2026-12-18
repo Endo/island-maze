@@ -25,6 +25,10 @@ export interface AnimalRigResult {
   tailGroup: THREE.Group;
   earsGroup: THREE.Group;
   headbandGroup: THREE.Group;
+  leftArmGroup: THREE.Group;
+  rightArmGroup: THREE.Group;
+  leftLegGroup: THREE.Group;
+  rightLegGroup: THREE.Group;
   eyeMeshes: THREE.Object3D[];
   materials: AnimalRigMaterials;
   applyColors: (appearance: CharacterAppearance) => void;
@@ -40,9 +44,11 @@ function computeColors(appearance: CharacterAppearance, isTwin: boolean) {
   const palette = resolveFurPalette(appearance);
   const furMain = new THREE.Color(palette.main);
   const furAccent = new THREE.Color(palette.accent);
+  const furStripe = furMain.clone().multiplyScalar(0.68);
   const vest = new THREE.Color(appearance.vestColor);
+  const vestTrim = vest.clone().multiplyScalar(0.75);
   const hasHeadband = appearance.headbandColor !== 'none';
-  const headband = new THREE.Color(hasHeadband ? appearance.headbandColor : '#ef476f');
+  const headband = new THREE.Color(hasHeadband ? appearance.headbandColor : '#4d9057');
 
   if (isTwin) {
     const spiritMint = new THREE.Color(0x72efdd);
@@ -50,11 +56,13 @@ function computeColors(appearance: CharacterAppearance, isTwin: boolean) {
     const spiritCyan = new THREE.Color(0x48bfe3);
     furMain.lerp(spiritMint, 0.58);
     furAccent.lerp(spiritLight, 0.62);
+    furStripe.lerp(spiritCyan, 0.55);
     vest.lerp(spiritCyan, 0.55);
+    vestTrim.lerp(spiritMint, 0.55);
     headband.lerp(spiritMint, 0.48);
   }
 
-  return { furMain, furAccent, vest, headband, hasHeadband };
+  return { furMain, furAccent, furStripe, vest, vestTrim, headband, hasHeadband };
 }
 
 export function buildAnimalCharacterRig(
@@ -87,33 +95,81 @@ export function buildAnimalCharacterRig(
         name: slotName,
         color,
         roughness,
-        metalness: 0.04,
+        metalness: 0.03,
         transparent: isTwin,
         opacity: isTwin ? 0.85 : 1,
         emissive: isTwin ? 0x2ec4b6 : 0x000000,
-        emissiveIntensity: isTwin ? 0.28 : 0,
+        emissiveIntensity: isTwin ? 0.26 : 0,
       })
     );
 
-  const furMainMat = makeSlotMat('FurMain', initial.furMain, 0.6);
-  const furAccentMat = makeSlotMat('FurAccent', initial.furAccent, 0.56);
-  const headbandMat = makeSlotMat('Headband', initial.headband, 0.45);
-  const vestMat = makeSlotMat('Vest', initial.vest, 0.58);
+  const furMainMat = makeSlotMat('FurMain', initial.furMain, 0.68);
+  const furAccentMat = makeSlotMat('FurAccent', initial.furAccent, 0.64);
+  const furStripeMat = makeSlotMat('FurStripe', initial.furStripe, 0.7);
+  const headbandMat = makeSlotMat('Headband', initial.headband, 0.54);
+  const vestMat = makeSlotMat('Vest', initial.vest, 0.62);
+  const vestTrimMat = makeSlotMat('VestTrim', initial.vestTrim, 0.66);
 
   const darkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1d1e2c,
-      roughness: 0.22,
+      color: 0x181722,
+      roughness: 0.18,
       transparent: isTwin,
       opacity: isTwin ? 0.9 : 1,
     })
   );
-  const bootMat = trackMat(
+  const leatherMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x4b7f82 : 0x6d4c3d,
-      roughness: 0.75,
+      color: isTwin ? 0x457b80 : 0x744428,
+      roughness: 0.65,
       transparent: isTwin,
-      opacity: isTwin ? 0.85 : 1,
+      opacity: isTwin ? 0.86 : 1,
+    })
+  );
+  const darkLeatherMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x356066 : 0x4e2d1a,
+      roughness: 0.72,
+      transparent: isTwin,
+      opacity: isTwin ? 0.86 : 1,
+    })
+  );
+  const pantsMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color:
+        appearance.species === 'capybara'
+          ? isTwin
+            ? 0x66a3a6
+            : 0x9b8461
+          : isTwin
+            ? 0x3e6a70
+            : 0x4a382b,
+      roughness: 0.78,
+      transparent: isTwin,
+      opacity: isTwin ? 0.86 : 1,
+    })
+  );
+  const shirtMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color:
+        appearance.species === 'cat'
+          ? isTwin
+            ? 0x56ab9f
+            : 0x4b774e
+          : isTwin
+            ? 0x8ad1cc
+            : 0xcab38b,
+      roughness: 0.72,
+      transparent: isTwin,
+      opacity: isTwin ? 0.86 : 1,
+    })
+  );
+  const scarfMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x3c6e73 : 0x3d2e26,
+      roughness: 0.84,
+      transparent: isTwin,
+      opacity: isTwin ? 0.86 : 1,
     })
   );
   const whiteMat = trackMat(
@@ -121,15 +177,54 @@ export function buildAnimalCharacterRig(
       color: 0xffffff,
       emissive: 0xffffff,
       emissiveIntensity: 0.35,
+      roughness: 0.2,
+    })
+  );
+  const featherTipMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x72efdd : 0xd45d3a,
+      roughness: 0.55,
     })
   );
   const goldMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xffd166,
-      emissive: 0xffb703,
-      emissiveIntensity: 0.25,
-      roughness: 0.3,
-      metalness: 0.45,
+      color: 0xf4c152,
+      emissive: 0xd99100,
+      emissiveIntensity: 0.18,
+      roughness: 0.28,
+      metalness: 0.52,
+    })
+  );
+  const mouthInsideMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x4a1622,
+      roughness: 0.75,
+    })
+  );
+  const tongueMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x7de2d1 : 0xe86f88,
+      roughness: 0.45,
+    })
+  );
+  const pinkMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x8aeae0 : 0xf08ca2,
+      roughness: 0.48,
+    })
+  );
+  const amberIrisMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x64dfdf : 0xd99b26,
+      emissive: isTwin ? 0x2ec4b6 : 0x6b4400,
+      emissiveIntensity: 0.18,
+      roughness: 0.2,
+    })
+  );
+  const snoutTaupeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: isTwin ? 0x5ea3a8 : 0x6f5c53,
+      roughness: 0.62,
     })
   );
 
@@ -139,6 +234,22 @@ export function buildAnimalCharacterRig(
   const bodyGroup = new THREE.Group();
   bodyGroup.name = 'bodyGroup';
   root.add(bodyGroup);
+
+  const leftLegGroup = new THREE.Group();
+  leftLegGroup.name = 'leftLegGroup';
+  bodyGroup.add(leftLegGroup);
+
+  const rightLegGroup = new THREE.Group();
+  rightLegGroup.name = 'rightLegGroup';
+  bodyGroup.add(rightLegGroup);
+
+  const leftArmGroup = new THREE.Group();
+  leftArmGroup.name = 'leftArmGroup';
+  bodyGroup.add(leftArmGroup);
+
+  const rightArmGroup = new THREE.Group();
+  rightArmGroup.name = 'rightArmGroup';
+  bodyGroup.add(rightArmGroup);
 
   const headGroup = new THREE.Group();
   headGroup.name = 'headGroup';
@@ -184,432 +295,1001 @@ export function buildAnimalCharacterRig(
       })
     );
     const arrowMesh = new THREE.Mesh(arrowGeo, arrowMat);
-    arrowMesh.position.set(0, 0.018, -0.35);
+    arrowMesh.position.set(0, 0.018, -0.37);
     root.add(arrowMesh);
   }
 
-  // Helper for headband knot + ribbons
-  const addHeadbandRibbons = (backZ: number, y: number) => {
-    const knotGeo = trackGeo(new THREE.SphereGeometry(0.038, 8, 8));
-    const knot = new THREE.Mesh(knotGeo, headbandMat);
-    knot.position.set(0, y, backZ);
-    headbandGroup.add(knot);
+  // Shared helper: Build articulated adventurer leg + cuffed laced leather boot
+  const buildAdventurerLegs = (hipX: number, hipY: number, scale = 1) => {
+    leftLegGroup.position.set(-hipX, hipY, 0);
+    rightLegGroup.position.set(hipX, hipY, 0);
 
-    const ribbonGeo = trackGeo(new RoundedBoxGeometry(0.045, 0.018, 0.13, 1, 0.008));
-    const leftRib = new THREE.Mesh(ribbonGeo, headbandMat);
-    leftRib.position.set(-0.042, y - 0.025, backZ + 0.065);
-    leftRib.rotation.set(0.45, -0.35, 0);
-    headbandGroup.add(leftRib);
+    const thighGeo = trackGeo(new THREE.CylinderGeometry(0.056 * scale, 0.05 * scale, 0.085, 12));
+    const cuffGeo = trackGeo(new THREE.CylinderGeometry(0.055 * scale, 0.058 * scale, 0.036, 12));
+    const bootFootGeo = trackGeo(
+      new RoundedBoxGeometry(0.102 * scale, 0.064, 0.142 * scale, 2, 0.026)
+    );
+    const soleGeo = trackGeo(
+      new RoundedBoxGeometry(0.108 * scale, 0.02, 0.15 * scale, 1, 0.008)
+    );
+    const laceGeo = trackGeo(new THREE.BoxGeometry(0.048 * scale, 0.01, 0.014));
 
-    const rightRib = new THREE.Mesh(ribbonGeo, headbandMat);
-    rightRib.position.set(0.042, y - 0.03, backZ + 0.065);
-    rightRib.rotation.set(0.55, 0.35, 0);
-    headbandGroup.add(rightRib);
+    for (const [legGrp, side] of [
+      [leftLegGroup, -1],
+      [rightLegGroup, 1],
+    ] as const) {
+      const thigh = new THREE.Mesh(thighGeo, pantsMat);
+      thigh.position.set(0, -0.035, 0);
+      thigh.castShadow = true;
+      legGrp.add(thigh);
+
+      const cuff = new THREE.Mesh(cuffGeo, leatherMat);
+      cuff.position.set(0, -0.072, 0);
+      cuff.castShadow = true;
+      legGrp.add(cuff);
+
+      const foot = new THREE.Mesh(bootFootGeo, leatherMat);
+      foot.position.set(side * 0.004, -0.105, -0.018);
+      foot.castShadow = true;
+      legGrp.add(foot);
+
+      const sole = new THREE.Mesh(soleGeo, darkLeatherMat);
+      sole.position.set(side * 0.004, -0.132, -0.018);
+      legGrp.add(sole);
+
+      const lace1 = new THREE.Mesh(laceGeo, darkLeatherMat);
+      lace1.position.set(side * 0.004, -0.084, -0.062);
+      const lace2 = new THREE.Mesh(laceGeo, darkLeatherMat);
+      lace2.position.set(side * 0.004, -0.098, -0.074);
+      legGrp.add(lace1, lace2);
+    }
   };
 
-  if (appearance.species === 'fox') {
-    // Boots
-    const bootGeo = trackGeo(new RoundedBoxGeometry(0.115, 0.095, 0.15, 1, 0.03));
-    const lBoot = new THREE.Mesh(bootGeo, bootMat);
-    lBoot.position.set(-0.1, 0.048, -0.02);
-    lBoot.castShadow = true;
-    bodyGroup.add(lBoot);
+  // Shared helper: Build articulated adventurer arms + rolled sleeve + optional bracer + paw with digits
+  const buildAdventurerArms = (opts: {
+    shoulderX: number;
+    shoulderY: number;
+    sleeveMat: THREE.Material;
+    hasBracer: boolean;
+    pawMat: THREE.Material;
+    pinkPads?: boolean;
+  }) => {
+    leftArmGroup.position.set(-opts.shoulderX, opts.shoulderY, -0.01);
+    rightArmGroup.position.set(opts.shoulderX, opts.shoulderY, -0.01);
 
-    const rBoot = new THREE.Mesh(bootGeo, bootMat);
-    rBoot.position.set(0.1, 0.048, -0.02);
-    rBoot.castShadow = true;
-    bodyGroup.add(rBoot);
+    const sleeveGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.068, 12));
+    const sleeveCuffGeo = trackGeo(new THREE.TorusGeometry(0.052, 0.012, 8, 14));
+    sleeveCuffGeo.rotateX(Math.PI / 2);
+    const armGeo = trackGeo(new THREE.CapsuleGeometry(0.039, 0.075, 6, 10));
+    const bracerGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.041, 0.055, 12));
+    const pawGeo = trackGeo(new THREE.SphereGeometry(0.046, 12, 10));
+    const toeGeo = trackGeo(new THREE.SphereGeometry(0.016, 8, 8));
+    const padGeo = trackGeo(new THREE.SphereGeometry(0.02, 8, 8));
 
-    // Adventurer Vest / Tunic torso
-    const vestGeo = trackGeo(new THREE.CylinderGeometry(0.175, 0.225, 0.25, 12));
-    const torso = new THREE.Mesh(vestGeo, vestMat);
-    torso.position.set(0, 0.205, 0);
-    torso.castShadow = true;
-    bodyGroup.add(torso);
+    for (const [armGrp, side] of [
+      [leftArmGroup, -1],
+      [rightArmGroup, 1],
+    ] as const) {
+      const pivotTilt = new THREE.Group();
+      pivotTilt.rotation.z = side * -0.34;
+      armGrp.add(pivotTilt);
 
-    // Cream chest fluff peeking above vest
-    const chestGeo = trackGeo(new RoundedBoxGeometry(0.14, 0.08, 0.08, 1, 0.03));
-    const chest = new THREE.Mesh(chestGeo, furAccentMat);
-    chest.position.set(0, 0.295, -0.15);
-    bodyGroup.add(chest);
+      const sleeve = new THREE.Mesh(sleeveGeo, opts.sleeveMat);
+      sleeve.position.set(0, -0.026, 0);
+      sleeve.castShadow = true;
+      pivotTilt.add(sleeve);
 
-    // Belt + brass buckle
-    const beltGeo = trackGeo(new THREE.CylinderGeometry(0.208, 0.214, 0.042, 12));
-    const belt = new THREE.Mesh(beltGeo, bootMat);
-    belt.position.set(0, 0.15, 0);
-    bodyGroup.add(belt);
+      const cuff = new THREE.Mesh(sleeveCuffGeo, opts.sleeveMat);
+      cuff.position.set(0, -0.058, 0);
+      pivotTilt.add(cuff);
 
-    const buckleGeo = trackGeo(new RoundedBoxGeometry(0.065, 0.055, 0.03, 1, 0.01));
-    const buckle = new THREE.Mesh(buckleGeo, goldMat);
-    buckle.position.set(0, 0.15, -0.205);
-    bodyGroup.add(buckle);
+      const forearm = new THREE.Mesh(armGeo, furMainMat);
+      forearm.position.set(0, -0.095, 0);
+      forearm.castShadow = true;
+      pivotTilt.add(forearm);
 
-    // Arms
-    const armGeo = trackGeo(new RoundedBoxGeometry(0.088, 0.17, 0.088, 1, 0.03));
-    const lArm = new THREE.Mesh(armGeo, furMainMat);
-    lArm.position.set(-0.22, 0.22, 0);
-    lArm.rotation.z = 0.26;
-    lArm.castShadow = true;
-    bodyGroup.add(lArm);
+      if (opts.hasBracer) {
+        const bracer = new THREE.Mesh(bracerGeo, darkLeatherMat);
+        bracer.position.set(0, -0.108, 0);
+        bracer.castShadow = true;
+        pivotTilt.add(bracer);
+      }
 
-    const rArm = new THREE.Mesh(armGeo, furMainMat);
-    rArm.position.set(0.22, 0.22, 0);
-    rArm.rotation.z = -0.26;
-    rArm.castShadow = true;
-    bodyGroup.add(rArm);
+      const paw = new THREE.Mesh(pawGeo, opts.pawMat);
+      paw.scale.set(1.0, 0.85, 0.92);
+      paw.position.set(0, -0.152, -0.005);
+      paw.castShadow = true;
+      pivotTilt.add(paw);
 
-    // Head Group
-    headGroup.position.set(0, 0.34, 0);
-    const headGeo = trackGeo(new RoundedBoxGeometry(0.38, 0.28, 0.34, 3, 0.1));
-    const head = new THREE.Mesh(headGeo, furMainMat);
-    head.position.set(0, 0.15, 0);
-    head.castShadow = true;
-    headGroup.add(head);
+      for (const tx of [-0.022, 0, 0.022]) {
+        const toe = new THREE.Mesh(toeGeo, opts.pawMat);
+        toe.position.set(tx, -0.172, -0.024);
+        pivotTilt.add(toe);
+      }
 
-    // Fluffy Fox Cheek Puffs
-    const cheekGeo = trackGeo(new RoundedBoxGeometry(0.12, 0.1, 0.15, 2, 0.04));
-    const lCheek = new THREE.Mesh(cheekGeo, furAccentMat);
-    lCheek.position.set(-0.165, 0.095, -0.08);
-    lCheek.rotation.y = 0.28;
-    headGroup.add(lCheek);
-
-    const rCheek = new THREE.Mesh(cheekGeo, furAccentMat);
-    rCheek.position.set(0.165, 0.095, -0.08);
-    rCheek.rotation.y = -0.28;
-    headGroup.add(rCheek);
-
-    // Tapered Fox Snout + Dark Nose
-    const snoutGeo = trackGeo(new RoundedBoxGeometry(0.175, 0.11, 0.16, 2, 0.045));
-    const snout = new THREE.Mesh(snoutGeo, furAccentMat);
-    snout.position.set(0, 0.095, -0.185);
-    snout.castShadow = true;
-    headGroup.add(snout);
-
-    const noseGeo = trackGeo(new THREE.SphereGeometry(0.036, 8, 8));
-    const nose = new THREE.Mesh(noseGeo, darkMat);
-    nose.position.set(0, 0.132, -0.265);
-    headGroup.add(nose);
-
-    // Expressive Eyes
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.045, 10, 10));
-    const catchGeo = trackGeo(new THREE.SphereGeometry(0.016, 6, 6));
-    for (const side of [-1, 1] as const) {
-      const eyeHolder = new THREE.Group();
-      eyeHolder.position.set(side * 0.095, 0.185, -0.155);
-      const eye = new THREE.Mesh(eyeGeo, darkMat);
-      const catchlight = new THREE.Mesh(catchGeo, whiteMat);
-      catchlight.position.set(side * 0.012, 0.016, -0.038);
-      eyeHolder.add(eye, catchlight);
-      headGroup.add(eyeHolder);
-      eyeMeshes.push(eyeHolder);
+      if (opts.pinkPads) {
+        const pad = new THREE.Mesh(padGeo, pinkMat);
+        pad.scale.set(1, 0.85, 0.45);
+        pad.position.set(0, -0.155, -0.042);
+        pivotTilt.add(pad);
+      }
     }
+  };
 
-    // Headband
-    const bandGeo = trackGeo(new RoundedBoxGeometry(0.405, 0.055, 0.365, 2, 0.024));
-    const band = new THREE.Mesh(bandGeo, headbandMat);
-    band.position.set(0, 0.235, 0);
-    band.castShadow = true;
-    headbandGroup.add(band);
-    addHeadbandRibbons(0.19, 0.235);
-
-    // Oversized Pointed Fox Ears
-    earsGroup.position.set(0, 0.275, 0.01);
-    const earGeo = trackGeo(new THREE.ConeGeometry(0.095, 0.24, 5));
-    const earInGeo = trackGeo(new THREE.ConeGeometry(0.052, 0.14, 4));
-    for (const side of [-1, 1] as const) {
-      const ear = new THREE.Group();
-      ear.position.set(side * 0.135, 0.085, 0);
-      ear.rotation.z = -side * 0.25;
-      const outer = new THREE.Mesh(earGeo, furMainMat);
-      outer.castShadow = true;
-      const inner = new THREE.Mesh(earInGeo, furAccentMat);
-      inner.position.set(0, -0.015, -0.044);
-      ear.add(outer, inner);
-      earsGroup.add(ear);
-    }
-
-    // Big Fluffy White-Tipped Tail
-    tailGroup.position.set(0, 0.14, 0.18);
-    const tailAnchor = new THREE.Group();
-    tailAnchor.rotation.x = 0.72;
-    const tailBaseGeo = trackGeo(new THREE.ConeGeometry(0.115, 0.28, 7));
-    const tailBase = new THREE.Mesh(tailBaseGeo, furMainMat);
-    tailBase.position.y = 0.13;
-    tailBase.rotation.x = Math.PI;
-    tailBase.castShadow = true;
-    const tailTipGeo = trackGeo(new THREE.SphereGeometry(0.098, 9, 9));
-    const tailTip = new THREE.Mesh(tailTipGeo, furAccentMat);
-    tailTip.position.y = 0.26;
-    tailAnchor.add(tailBase, tailTip);
-    tailGroup.add(tailAnchor);
-  } else if (appearance.species === 'cat') {
-    // Sleek Cat Paws
-    const pawGeo = trackGeo(new RoundedBoxGeometry(0.095, 0.085, 0.135, 1, 0.03));
-    const lPaw = new THREE.Mesh(pawGeo, furAccentMat);
-    lPaw.position.set(-0.09, 0.043, -0.02);
-    lPaw.castShadow = true;
-    bodyGroup.add(lPaw);
-
-    const rPaw = new THREE.Mesh(pawGeo, furAccentMat);
-    rPaw.position.set(0.09, 0.043, -0.02);
-    rPaw.castShadow = true;
-    bodyGroup.add(rPaw);
-
-    // Sleek Vest Torso
-    const vestGeo = trackGeo(new THREE.CylinderGeometry(0.155, 0.195, 0.245, 12));
-    const torso = new THREE.Mesh(vestGeo, vestMat);
-    torso.position.set(0, 0.2, 0);
-    torso.castShadow = true;
-    bodyGroup.add(torso);
-
-    const chestGeo = trackGeo(new RoundedBoxGeometry(0.12, 0.08, 0.07, 1, 0.03));
-    const chest = new THREE.Mesh(chestGeo, furAccentMat);
-    chest.position.set(0, 0.285, -0.135);
-    bodyGroup.add(chest);
-
-    const beltGeo = trackGeo(new THREE.CylinderGeometry(0.182, 0.188, 0.038, 12));
-    const belt = new THREE.Mesh(beltGeo, bootMat);
-    belt.position.set(0, 0.145, 0);
-    bodyGroup.add(belt);
-
-    // Sleek Arms
-    const armGeo = trackGeo(new RoundedBoxGeometry(0.078, 0.165, 0.078, 1, 0.03));
-    const lArm = new THREE.Mesh(armGeo, furMainMat);
-    lArm.position.set(-0.195, 0.22, 0);
-    lArm.rotation.z = 0.22;
-    lArm.castShadow = true;
-    bodyGroup.add(lArm);
-
-    const rArm = new THREE.Mesh(armGeo, furMainMat);
-    rArm.position.set(0.195, 0.22, 0);
-    rArm.rotation.z = -0.22;
-    rArm.castShadow = true;
-    bodyGroup.add(rArm);
-
-    // Cat Head
-    headGroup.position.set(0, 0.335, 0);
-    const headGeo = trackGeo(new RoundedBoxGeometry(0.36, 0.275, 0.32, 3, 0.115));
-    const head = new THREE.Mesh(headGeo, furMainMat);
-    head.position.set(0, 0.145, 0);
-    head.castShadow = true;
-    headGroup.add(head);
-
-    // Rounded Cat Muzzle Puffs + Cute Nose
-    const puffGeo = trackGeo(new THREE.SphereGeometry(0.056, 10, 10));
-    const lPuff = new THREE.Mesh(puffGeo, furAccentMat);
-    lPuff.position.set(-0.048, 0.092, -0.15);
-    const rPuff = new THREE.Mesh(puffGeo, furAccentMat);
-    rPuff.position.set(0.048, 0.092, -0.15);
-    headGroup.add(lPuff, rPuff);
-
-    const catNoseMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: isTwin ? 0x90f1ef : 0xff7aa2,
-        roughness: 0.35,
-      })
+  // Shared helper: Build belt + brass frame buckle + diagonal crossbody strap + hip satchel
+  const buildExplorerBeltAndSatchel = (
+    beltRadiusTop: number,
+    beltRadiusBot: number,
+    beltY: number,
+    opts?: { hasCoinPouch?: boolean; hasCompass?: boolean }
+  ) => {
+    const beltGeo = trackGeo(
+      new THREE.CylinderGeometry(beltRadiusTop, beltRadiusBot, 0.038, 18)
     );
-    const noseGeo = trackGeo(new THREE.ConeGeometry(0.028, 0.032, 3));
-    noseGeo.rotateX(Math.PI / 2);
-    const nose = new THREE.Mesh(noseGeo, catNoseMat);
-    nose.position.set(0, 0.118, -0.195);
-    headGroup.add(nose);
-
-    // Cute Subtle Whisker Stubs
-    const whiskerGeo = trackGeo(new THREE.CylinderGeometry(0.006, 0.006, 0.11, 5));
-    whiskerGeo.rotateZ(Math.PI / 2);
-    for (const side of [-1, 1] as const) {
-      const wTop = new THREE.Mesh(whiskerGeo, darkMat);
-      wTop.position.set(side * 0.155, 0.112, -0.14);
-      wTop.rotation.z = side * 0.12;
-      wTop.rotation.y = -side * 0.2;
-      const wBot = new THREE.Mesh(whiskerGeo, darkMat);
-      wBot.position.set(side * 0.15, 0.082, -0.14);
-      wBot.rotation.z = -side * 0.1;
-      wBot.rotation.y = -side * 0.2;
-      headGroup.add(wTop, wBot);
-    }
-
-    // Bright Cat Eyes
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.048, 10, 10));
-    const catchGeo = trackGeo(new THREE.SphereGeometry(0.017, 6, 6));
-    for (const side of [-1, 1] as const) {
-      const eyeHolder = new THREE.Group();
-      eyeHolder.position.set(side * 0.09, 0.18, -0.145);
-      const eye = new THREE.Mesh(eyeGeo, darkMat);
-      const catchlight = new THREE.Mesh(catchGeo, whiteMat);
-      catchlight.position.set(side * 0.012, 0.017, -0.04);
-      eyeHolder.add(eye, catchlight);
-      headGroup.add(eyeHolder);
-      eyeMeshes.push(eyeHolder);
-    }
-
-    // Headband
-    const bandGeo = trackGeo(new RoundedBoxGeometry(0.385, 0.052, 0.345, 2, 0.024));
-    const band = new THREE.Mesh(bandGeo, headbandMat);
-    band.position.set(0, 0.23, 0);
-    band.castShadow = true;
-    headbandGroup.add(band);
-    addHeadbandRibbons(0.18, 0.23);
-
-    // Perky Cat Ears
-    earsGroup.position.set(0, 0.265, 0.0);
-    const earGeo = trackGeo(new THREE.ConeGeometry(0.08, 0.17, 4));
-    const earInGeo = trackGeo(new THREE.ConeGeometry(0.045, 0.1, 4));
-    for (const side of [-1, 1] as const) {
-      const ear = new THREE.Group();
-      ear.position.set(side * 0.125, 0.06, 0);
-      ear.rotation.z = -side * 0.22;
-      const outer = new THREE.Mesh(earGeo, furMainMat);
-      outer.rotation.y = Math.PI / 4;
-      outer.castShadow = true;
-      const inner = new THREE.Mesh(earInGeo, catNoseMat);
-      inner.rotation.y = Math.PI / 4;
-      inner.position.set(0, -0.01, -0.032);
-      ear.add(outer, inner);
-      earsGroup.add(ear);
-    }
-
-    // Upright S-Curved Cat Tail
-    tailGroup.position.set(0, 0.15, 0.16);
-    const tailCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0.08, 0.11),
-      new THREE.Vector3(0, 0.24, 0.15),
-      new THREE.Vector3(0, 0.39, 0.09),
-      new THREE.Vector3(0, 0.44, 0.15),
-    ]);
-    const tailTubeGeo = trackGeo(new THREE.TubeGeometry(tailCurve, 14, 0.038, 8, false));
-    const tailMesh = new THREE.Mesh(tailTubeGeo, furMainMat);
-    tailMesh.castShadow = true;
-    const tipGeo = trackGeo(new THREE.SphereGeometry(0.044, 8, 8));
-    const tip = new THREE.Mesh(tipGeo, furAccentMat);
-    tip.position.set(0, 0.44, 0.15);
-    tailGroup.add(tailMesh, tip);
-  } else {
-    // 'capybara' — Iconic chubby chill Capybara silhouette!
-    // Stubby legs
-    const legGeo = trackGeo(new RoundedBoxGeometry(0.11, 0.09, 0.13, 1, 0.03));
-    const lLeg = new THREE.Mesh(legGeo, furAccentMat);
-    lLeg.position.set(-0.11, 0.045, -0.01);
-    lLeg.castShadow = true;
-    bodyGroup.add(lLeg);
-
-    const rLeg = new THREE.Mesh(legGeo, furAccentMat);
-    rLeg.position.set(0.11, 0.045, -0.01);
-    rLeg.castShadow = true;
-    bodyGroup.add(rLeg);
-
-    // Stout Chubby Body in Vest
-    const bodyBaseGeo = trackGeo(new RoundedBoxGeometry(0.38, 0.24, 0.4, 3, 0.1));
-    const bodyBase = new THREE.Mesh(bodyBaseGeo, furMainMat);
-    bodyBase.position.set(0, 0.19, 0.01);
-    bodyBase.castShadow = true;
-    bodyGroup.add(bodyBase);
-
-    const vestGeo = trackGeo(new RoundedBoxGeometry(0.4, 0.19, 0.34, 3, 0.08));
-    const vestMesh = new THREE.Mesh(vestGeo, vestMat);
-    vestMesh.position.set(0, 0.185, -0.01);
-    vestMesh.castShadow = true;
-    bodyGroup.add(vestMesh);
-
-    const beltGeo = trackGeo(new RoundedBoxGeometry(0.415, 0.038, 0.355, 1, 0.015));
-    const belt = new THREE.Mesh(beltGeo, bootMat);
-    belt.position.set(0, 0.135, -0.01);
+    const belt = new THREE.Mesh(beltGeo, leatherMat);
+    belt.position.set(0, beltY, 0);
+    belt.castShadow = true;
     bodyGroup.add(belt);
 
-    // Stubby Paws
-    const pawGeo = trackGeo(new RoundedBoxGeometry(0.085, 0.13, 0.09, 1, 0.03));
-    const lPaw = new THREE.Mesh(pawGeo, furMainMat);
-    lPaw.position.set(-0.22, 0.185, -0.04);
-    lPaw.rotation.z = 0.18;
-    lPaw.castShadow = true;
-    bodyGroup.add(lPaw);
+    // Brass buckle frame + dark center
+    const buckleOuterGeo = trackGeo(new RoundedBoxGeometry(0.068, 0.052, 0.024, 1, 0.008));
+    const buckleOuter = new THREE.Mesh(buckleOuterGeo, goldMat);
+    buckleOuter.position.set(0, beltY, -beltRadiusBot - 0.004);
+    bodyGroup.add(buckleOuter);
 
-    const rPaw = new THREE.Mesh(pawGeo, furMainMat);
-    rPaw.position.set(0.22, 0.185, -0.04);
-    rPaw.rotation.z = -0.18;
-    rPaw.castShadow = true;
-    bodyGroup.add(rPaw);
+    const buckleInGeo = trackGeo(new THREE.BoxGeometry(0.038, 0.028, 0.028));
+    const buckleIn = new THREE.Mesh(buckleInGeo, darkLeatherMat);
+    buckleIn.position.set(0, beltY, -beltRadiusBot - 0.004);
+    bodyGroup.add(buckleIn);
 
-    // Capybara Head + Iconic Long Boxy-Rounded Rectangular Snout
-    headGroup.position.set(0, 0.31, -0.02);
-    const craniumGeo = trackGeo(new RoundedBoxGeometry(0.35, 0.25, 0.32, 3, 0.09));
+    // Diagonal crossbody satchel strap across chest & back
+    const strapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.115, beltY + 0.165, -0.075),
+      new THREE.Vector3(-0.02, beltY + 0.095, -beltRadiusTop - 0.014),
+      new THREE.Vector3(0.145, beltY + 0.005, -0.08),
+      new THREE.Vector3(0.175, beltY - 0.01, 0.05),
+      new THREE.Vector3(0.02, beltY + 0.09, beltRadiusTop + 0.012),
+      new THREE.Vector3(-0.115, beltY + 0.165, 0.065),
+    ], true);
+    const strapGeo = trackGeo(new THREE.TubeGeometry(strapCurve, 24, 0.016, 6, true));
+    const strap = new THREE.Mesh(strapGeo, leatherMat);
+    strap.castShadow = true;
+    bodyGroup.add(strap);
+
+    // Small diagonal brass strap buckle on chest
+    const chestBuckleGeo = trackGeo(new RoundedBoxGeometry(0.042, 0.036, 0.016, 1, 0.005));
+    const chestBuckle = new THREE.Mesh(chestBuckleGeo, goldMat);
+    chestBuckle.position.set(-0.015, beltY + 0.092, -beltRadiusTop - 0.018);
+    chestBuckle.rotation.z = -0.62;
+    bodyGroup.add(chestBuckle);
+
+    // Left-hip 3D leather satchel bag (+X is character's left hip when facing -Z)
+    const satchelGroup = new THREE.Group();
+    satchelGroup.position.set(beltRadiusBot + 0.022, beltY - 0.012, -0.02);
+    satchelGroup.rotation.z = -0.14;
+    satchelGroup.rotation.y = 0.22;
+
+    const bagGeo = trackGeo(new RoundedBoxGeometry(0.068, 0.095, 0.105, 2, 0.022));
+    const bag = new THREE.Mesh(bagGeo, leatherMat);
+    bag.castShadow = true;
+    satchelGroup.add(bag);
+
+    const flapGeo = trackGeo(new RoundedBoxGeometry(0.074, 0.048, 0.11, 2, 0.018));
+    const flap = new THREE.Mesh(flapGeo, darkLeatherMat);
+    flap.position.set(0.003, 0.026, 0);
+    satchelGroup.add(flap);
+
+    const studGeo = trackGeo(new THREE.SphereGeometry(0.011, 8, 8));
+    const stud = new THREE.Mesh(studGeo, goldMat);
+    stud.position.set(0.038, 0.006, 0);
+    satchelGroup.add(stud);
+    bodyGroup.add(satchelGroup);
+
+    // Right-hip small pouch
+    const rPouchGeo = trackGeo(new RoundedBoxGeometry(0.052, 0.072, 0.078, 2, 0.018));
+    const rPouch = new THREE.Mesh(rPouchGeo, darkLeatherMat);
+    rPouch.position.set(-beltRadiusBot - 0.014, beltY - 0.008, -0.02);
+    rPouch.rotation.z = 0.12;
+    bodyGroup.add(rPouch);
+
+    if (opts?.hasCoinPouch) {
+      const sackGeo = trackGeo(new THREE.SphereGeometry(0.034, 10, 10));
+      const sack = new THREE.Mesh(sackGeo, shirtMat);
+      sack.scale.set(0.95, 1.18, 0.95);
+      sack.position.set(0.088, beltY - 0.028, -beltRadiusBot + 0.01);
+      const neckGeo = trackGeo(new THREE.ConeGeometry(0.02, 0.024, 8));
+      const neck = new THREE.Mesh(neckGeo, shirtMat);
+      neck.rotation.x = Math.PI;
+      neck.position.set(0.088, beltY + 0.012, -beltRadiusBot + 0.01);
+      bodyGroup.add(sack, neck);
+    }
+
+    if (opts?.hasCompass) {
+      const compGroup = new THREE.Group();
+      compGroup.position.set(0.095, beltY - 0.028, -beltRadiusBot - 0.002);
+      compGroup.rotation.y = -0.35;
+      const rimGeo = trackGeo(new THREE.CylinderGeometry(0.034, 0.034, 0.014, 16));
+      rimGeo.rotateX(Math.PI / 2);
+      const rim = new THREE.Mesh(rimGeo, goldMat);
+      const faceGeo = trackGeo(new THREE.CircleGeometry(0.026, 16));
+      const face = new THREE.Mesh(faceGeo, whiteMat);
+      face.position.z = -0.008;
+      face.rotation.y = Math.PI;
+      const needleGeo = trackGeo(new THREE.BoxGeometry(0.006, 0.032, 0.004));
+      const needle = new THREE.Mesh(needleGeo, featherTipMat);
+      needle.position.z = -0.01;
+      needle.rotation.z = 0.45;
+      compGroup.add(rim, face, needle);
+      bodyGroup.add(compGroup);
+    }
+  };
+
+  // Shared helper: Build happy open smiling chibi mouth
+  const buildHappyMouth = (
+    parent: THREE.Group,
+    y: number,
+    z: number,
+    widthScale = 1,
+    hasFangs = true
+  ) => {
+    const mouthGroup = new THREE.Group();
+    mouthGroup.position.set(0, y, z);
+
+    const cavityGeo = trackGeo(new THREE.SphereGeometry(0.044, 12, 10));
+    const cavity = new THREE.Mesh(cavityGeo, mouthInsideMat);
+    cavity.scale.set(1.15 * widthScale, 0.78, 0.42);
+    mouthGroup.add(cavity);
+
+    const tongueGeo = trackGeo(new THREE.SphereGeometry(0.031, 10, 8));
+    const tongue = new THREE.Mesh(tongueGeo, tongueMat);
+    tongue.scale.set(1.05 * widthScale, 0.55, 0.48);
+    tongue.position.set(0, -0.012, -0.006);
+    mouthGroup.add(tongue);
+
+    if (hasFangs) {
+      const fangGeo = trackGeo(new THREE.ConeGeometry(0.008, 0.019, 5));
+      for (const side of [-1, 1] as const) {
+        const fang = new THREE.Mesh(fangGeo, whiteMat);
+        fang.rotation.x = Math.PI;
+        fang.position.set(side * 0.026 * widthScale, 0.016, -0.014);
+        mouthGroup.add(fang);
+      }
+    }
+
+    parent.add(mouthGroup);
+  };
+
+  // ===========================================================================
+  // SPECIES 1: FOX RANGER (Feathered Knotted Headband, Cowl Scarf, Ranger Tunic, Plush Tail)
+  // ===========================================================================
+  if (appearance.species === 'fox') {
+    buildAdventurerLegs(0.088, 0.145, 1.0);
+
+    // Flared Ranger Tunic (smooth Lathe bell silhouette)
+    const tunicPts = [
+      new THREE.Vector2(0.001, 0.09),
+      new THREE.Vector2(0.205, 0.095),
+      new THREE.Vector2(0.182, 0.165),
+      new THREE.Vector2(0.175, 0.255),
+      new THREE.Vector2(0.145, 0.335),
+      new THREE.Vector2(0.001, 0.34),
+    ];
+    const tunicGeo = trackGeo(new THREE.LatheGeometry(tunicPts, 20));
+    const tunic = new THREE.Mesh(tunicGeo, vestMat);
+    tunic.castShadow = true;
+    tunic.receiveShadow = true;
+    bodyGroup.add(tunic);
+
+    // Notched V-cut jagged ranger skirt tabs around tunic hem + under-tunic peek
+    const underHemGeo = trackGeo(new THREE.CylinderGeometry(0.185, 0.195, 0.035, 16));
+    const underHem = new THREE.Mesh(underHemGeo, shirtMat);
+    underHem.position.set(0, 0.092, 0);
+    bodyGroup.add(underHem);
+
+    const tabGeo = trackGeo(new THREE.ConeGeometry(0.042, 0.055, 4));
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + 0.15;
+      const tab = new THREE.Mesh(tabGeo, vestMat);
+      tab.rotation.x = Math.PI;
+      tab.rotation.y = -ang;
+      tab.position.set(Math.sin(ang) * 0.192, 0.088, Math.cos(ang) * 0.192);
+      bodyGroup.add(tab);
+    }
+
+    // Chest V-opening & criss-cross lacing
+    const laceBarGeo = trackGeo(new THREE.CylinderGeometry(0.005, 0.005, 0.065, 5));
+    laceBarGeo.rotateZ(Math.PI / 2);
+    for (let i = 0; i < 2; i++) {
+      const x1 = new THREE.Mesh(laceBarGeo, darkLeatherMat);
+      x1.position.set(0, 0.25 - i * 0.034, -0.176);
+      x1.rotation.z = 0.42;
+      const x2 = new THREE.Mesh(laceBarGeo, darkLeatherMat);
+      x2.position.set(0, 0.25 - i * 0.034, -0.176);
+      x2.rotation.z = -0.42;
+      bodyGroup.add(x1, x2);
+    }
+
+    // Draped Dark Woven Neck Scarf / Cowl
+    const cowl1Geo = trackGeo(new THREE.TorusGeometry(0.132, 0.034, 10, 20));
+    cowl1Geo.rotateX(Math.PI / 2 + 0.14);
+    const cowl1 = new THREE.Mesh(cowl1Geo, scarfMat);
+    cowl1.position.set(0, 0.332, -0.012);
+    cowl1.castShadow = true;
+
+    const cowl2Geo = trackGeo(new THREE.TorusGeometry(0.148, 0.028, 10, 20));
+    cowl2Geo.rotateX(Math.PI / 2 + 0.22);
+    const cowl2 = new THREE.Mesh(cowl2Geo, scarfMat);
+    cowl2.position.set(0, 0.305, -0.022);
+    cowl2.castShadow = true;
+    bodyGroup.add(cowl1, cowl2);
+
+    buildExplorerBeltAndSatchel(0.184, 0.19, 0.165, { hasCoinPouch: true });
+
+    buildAdventurerArms({
+      shoulderX: 0.168,
+      shoulderY: 0.3,
+      sleeveMat: vestMat,
+      hasBracer: true,
+      pawMat: darkLeatherMat,
+      pinkPads: true,
+    });
+
+    // Organic Sculpted Fox Chibi Head (smooth spheres + swept cheek-ruff cones, zero box edges!)
+    headGroup.position.set(0, 0.355, 0);
+
+    const craniumGeo = trackGeo(new THREE.SphereGeometry(0.205, 24, 20));
     const cranium = new THREE.Mesh(craniumGeo, furMainMat);
-    cranium.position.set(0, 0.135, 0.02);
+    cranium.scale.set(1.16, 0.94, 0.98);
+    cranium.position.set(0, 0.175, 0.01);
     cranium.castShadow = true;
     headGroup.add(cranium);
 
-    const snoutGeo = trackGeo(new RoundedBoxGeometry(0.255, 0.185, 0.24, 3, 0.065));
-    const snout = new THREE.Mesh(snoutGeo, furMainMat);
-    snout.position.set(0, 0.105, -0.155);
-    snout.castShadow = true;
-    headGroup.add(snout);
+    // Wide Cream Lower Face Mask + Swept Cheek Ruffs
+    const lowerMaskGeo = trackGeo(new THREE.SphereGeometry(0.185, 22, 18));
+    const lowerMask = new THREE.Mesh(lowerMaskGeo, furAccentMat);
+    lowerMask.scale.set(1.26, 0.62, 0.98);
+    lowerMask.position.set(0, 0.112, -0.022);
+    lowerMask.castShadow = true;
+    headGroup.add(lowerMask);
 
-    const muzzleCapGeo = trackGeo(new RoundedBoxGeometry(0.21, 0.135, 0.065, 2, 0.03));
-    const muzzleCap = new THREE.Mesh(muzzleCapGeo, furAccentMat);
-    muzzleCap.position.set(0, 0.1, -0.258);
-    headGroup.add(muzzleCap);
-
-    // Cute Nostrils
-    const nostrilGeo = trackGeo(new THREE.SphereGeometry(0.017, 6, 6));
-    nostrilGeo.scale(1.1, 0.85, 0.8);
+    // Signature pointed outward fox cheek tufts
+    const ruffConeGeo = trackGeo(new THREE.ConeGeometry(0.088, 0.165, 12));
+    const upperRuffGeo = trackGeo(new THREE.ConeGeometry(0.068, 0.13, 10));
     for (const side of [-1, 1] as const) {
-      const nostril = new THREE.Mesh(nostrilGeo, darkMat);
-      nostril.position.set(side * 0.052, 0.132, -0.292);
-      headGroup.add(nostril);
+      const ruff = new THREE.Mesh(ruffConeGeo, furAccentMat);
+      ruff.position.set(side * 0.225, 0.115, -0.015);
+      ruff.rotation.z = -side * (Math.PI / 2 + 0.18);
+      ruff.rotation.y = -side * 0.18;
+      ruff.scale.set(0.75, 1, 1.15);
+      ruff.castShadow = true;
+      headGroup.add(ruff);
+
+      const upperRuff = new THREE.Mesh(upperRuffGeo, furMainMat);
+      upperRuff.position.set(side * 0.215, 0.155, -0.01);
+      upperRuff.rotation.z = -side * (Math.PI / 2 + 0.08);
+      upperRuff.scale.set(0.68, 1, 1.05);
+      headGroup.add(upperRuff);
     }
 
-    // Relaxed Half-Lidded Chill Capybara Eyes + Catchlights
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.042, 10, 10));
-    const catchGeo = trackGeo(new THREE.SphereGeometry(0.015, 6, 6));
-    const lidGeo = trackGeo(new RoundedBoxGeometry(0.09, 0.036, 0.075, 1, 0.012));
+    // Smooth Tapered Fox Muzzle Bridge + Glossy Dark Nose + Happy Open Smile
+    const snoutBridgeGeo = trackGeo(new THREE.SphereGeometry(0.095, 16, 14));
+    const snoutBridge = new THREE.Mesh(snoutBridgeGeo, furAccentMat);
+    snoutBridge.scale.set(1.08, 0.72, 1.18);
+    snoutBridge.position.set(0, 0.122, -0.155);
+    snoutBridge.castShadow = true;
+    headGroup.add(snoutBridge);
+
+    const upperBridgeGeo = trackGeo(new THREE.SphereGeometry(0.068, 14, 12));
+    const upperBridge = new THREE.Mesh(upperBridgeGeo, furMainMat);
+    upperBridge.scale.set(0.95, 0.62, 1.25);
+    upperBridge.position.set(0, 0.156, -0.152);
+    headGroup.add(upperBridge);
+
+    const noseGeo = trackGeo(new THREE.SphereGeometry(0.032, 12, 10));
+    const nose = new THREE.Mesh(noseGeo, darkMat);
+    nose.scale.set(1.18, 0.85, 0.92);
+    nose.position.set(0, 0.152, -0.256);
+    headGroup.add(nose);
+
+    buildHappyMouth(headGroup, 0.088, -0.196, 1.05, true);
+
+    // Swept 3-prong Fluffy Forehead Hair Tuft peeking above the headband!
+    const tuftGroup = new THREE.Group();
+    tuftGroup.position.set(0.01, 0.345, -0.05);
+    const lockGeo = trackGeo(new THREE.ConeGeometry(0.046, 0.135, 8));
+    const locks = [
+      { x: -0.035, y: 0.02, z: 0, rz: -0.45, rx: -0.25, s: 0.88 },
+      { x: 0.008, y: 0.04, z: -0.01, rz: -0.32, rx: -0.22, s: 1.08 },
+      { x: 0.05, y: 0.018, z: 0.005, rz: -0.52, rx: -0.18, s: 0.82 },
+    ];
+    for (const lk of locks) {
+      const m = new THREE.Mesh(lockGeo, furMainMat);
+      m.position.set(lk.x, lk.y, lk.z);
+      m.rotation.set(lk.rx, 0, lk.rz);
+      m.scale.setScalar(lk.s);
+      m.castShadow = true;
+      tuftGroup.add(m);
+    }
+    headGroup.add(tuftGroup);
+
+    // Glossy Dark Oval Eyes + Dual Catchlights
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.042, 14, 12));
+    const catchBigGeo = trackGeo(new THREE.SphereGeometry(0.015, 8, 8));
+    const catchSmallGeo = trackGeo(new THREE.SphereGeometry(0.008, 6, 6));
     for (const side of [-1, 1] as const) {
       const eyeHolder = new THREE.Group();
-      eyeHolder.position.set(side * 0.138, 0.185, -0.09);
-
+      eyeHolder.position.set(side * 0.095, 0.195, -0.178);
       const eye = new THREE.Mesh(eyeGeo, darkMat);
-      const catchlight = new THREE.Mesh(catchGeo, whiteMat);
-      catchlight.position.set(side * 0.014, 0.005, -0.035);
-
-      const lid = new THREE.Mesh(lidGeo, furMainMat);
-      lid.position.set(0, 0.024, -0.008);
-      lid.rotation.z = -side * 0.08;
-
-      eyeHolder.add(eye, catchlight, lid);
+      eye.scale.set(0.84, 1.18, 0.75);
+      const c1 = new THREE.Mesh(catchBigGeo, whiteMat);
+      c1.position.set(-0.01, 0.018, -0.028);
+      const c2 = new THREE.Mesh(catchSmallGeo, whiteMat);
+      c2.position.set(0.012, -0.014, -0.028);
+      eyeHolder.add(eye, c1, c2);
       headGroup.add(eyeHolder);
       eyeMeshes.push(eyeHolder);
     }
 
-    // Headband right below the ears
-    const bandGeo = trackGeo(new RoundedBoxGeometry(0.372, 0.05, 0.342, 2, 0.022));
-    const band = new THREE.Mesh(bandGeo, headbandMat);
-    band.position.set(0, 0.215, 0.02);
+    // Cloth Ranger Headband + Left-Side Knot Tails + Two-Tone Explorer Feather
+    const bandGeo = trackGeo(new THREE.CylinderGeometry(0.214, 0.228, 0.068, 24, 1, true));
+    const bandSolidGeo = trackGeo(new THREE.TorusGeometry(0.208, 0.032, 10, 26));
+    bandSolidGeo.rotateX(Math.PI / 2 - 0.08);
+    const band = new THREE.Mesh(bandSolidGeo, headbandMat);
+    band.scale.set(1.12, 1.0, 0.96);
+    band.position.set(0, 0.258, 0.002);
     band.castShadow = true;
     headbandGroup.add(band);
-    addHeadbandRibbons(0.195, 0.215);
+    // Keep unused bandGeo disposed properly
+    void bandGeo;
 
-    // Tiny Round Ears set high & back on head
-    earsGroup.position.set(0, 0.255, 0.1);
-    const earGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.036, 10));
-    earGeo.rotateX(Math.PI / 2);
-    const earInGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10));
-    earInGeo.rotateX(Math.PI / 2);
+    // Side knot + fluttering leaf-shaped cloth tails on character's left (+X)
+    const knotGeo = trackGeo(new THREE.SphereGeometry(0.036, 10, 10));
+    const knot = new THREE.Mesh(knotGeo, headbandMat);
+    knot.position.set(0.228, 0.238, 0.045);
+    headbandGroup.add(knot);
+
+    const tailLeafGeo = trackGeo(new THREE.ConeGeometry(0.028, 0.115, 8));
+    const rib1 = new THREE.Mesh(tailLeafGeo, headbandMat);
+    rib1.position.set(0.275, 0.225, 0.07);
+    rib1.rotation.set(0.3, -0.2, -1.25);
+    rib1.scale.set(1, 1, 0.45);
+    const rib2 = new THREE.Mesh(tailLeafGeo, headbandMat);
+    rib2.position.set(0.268, 0.192, 0.08);
+    rib2.rotation.set(0.45, -0.25, -1.65);
+    rib2.scale.set(0.92, 0.95, 0.45);
+    headbandGroup.add(rib1, rib2);
+
+    // Tucked Two-Tone Explorer Feather
+    const featherGroup = new THREE.Group();
+    featherGroup.position.set(0.215, 0.275, 0.025);
+    featherGroup.rotation.set(-0.15, -0.2, -0.72);
+    const fBaseGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.11, 8));
+    const fBase = new THREE.Mesh(fBaseGeo, furAccentMat);
+    fBase.rotation.x = Math.PI;
+    fBase.position.y = 0.055;
+    fBase.scale.set(1, 1, 0.28);
+    const fTipGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.095, 8));
+    const fTip = new THREE.Mesh(fTipGeo, featherTipMat);
+    fTip.position.y = 0.152;
+    fTip.scale.set(1, 1, 0.28);
+    featherGroup.add(fBase, fTip);
+    headbandGroup.add(featherGroup);
+
+    // Oversized Pointed Fox Ears with Cream Inner Fluff & Dark Tips
+    earsGroup.position.set(0, 0.29, 0.02);
+    const earOuterGeo = trackGeo(new THREE.ConeGeometry(0.095, 0.23, 12));
+    const earInnerGeo = trackGeo(new THREE.ConeGeometry(0.058, 0.15, 10));
+    const earTipGeo = trackGeo(new THREE.ConeGeometry(0.036, 0.075, 10));
     for (const side of [-1, 1] as const) {
       const ear = new THREE.Group();
-      ear.position.set(side * 0.135, 0.03, 0);
-      ear.rotation.y = side * 0.35;
-      const outer = new THREE.Mesh(earGeo, furMainMat);
+      ear.position.set(side * 0.175, 0.065, 0);
+      ear.rotation.z = -side * 0.52;
+      ear.rotation.x = 0.08;
+
+      const outer = new THREE.Mesh(earOuterGeo, furMainMat);
+      outer.scale.set(1, 1, 0.58);
       outer.castShadow = true;
-      const inner = new THREE.Mesh(earInGeo, furAccentMat);
-      inner.position.z = -0.006;
+
+      const tip = new THREE.Mesh(earTipGeo, darkLeatherMat);
+      tip.scale.set(1, 1, 0.6);
+      tip.position.y = 0.078;
+
+      const inner = new THREE.Mesh(earInnerGeo, furAccentMat);
+      inner.scale.set(1, 1, 0.4);
+      inner.position.set(0, -0.018, -0.032);
+
+      ear.add(outer, tip, inner);
+      earsGroup.add(ear);
+    }
+
+    // Giant Plush Teardrop Fox Tail (Smooth 2-part LatheGeometry: Orange Base + Scalloped White Tip!)
+    tailGroup.position.set(0, 0.155, 0.175);
+    const tailAnchor = new THREE.Group();
+    tailAnchor.rotation.set(0.76, 0.16, 0.12);
+
+    const orangeTailPts = [
+      new THREE.Vector2(0.001, 0.0),
+      new THREE.Vector2(0.055, 0.04),
+      new THREE.Vector2(0.115, 0.12),
+      new THREE.Vector2(0.145, 0.21),
+      new THREE.Vector2(0.138, 0.28),
+      new THREE.Vector2(0.001, 0.285),
+    ];
+    const whiteTipPts = [
+      new THREE.Vector2(0.001, 0.255),
+      new THREE.Vector2(0.141, 0.275),
+      new THREE.Vector2(0.122, 0.34),
+      new THREE.Vector2(0.075, 0.405),
+      new THREE.Vector2(0.024, 0.455),
+      new THREE.Vector2(0.001, 0.475),
+    ];
+    const tailOrangeGeo = trackGeo(new THREE.LatheGeometry(orangeTailPts, 18));
+    const tailWhiteGeo = trackGeo(new THREE.LatheGeometry(whiteTipPts, 18));
+    const tailOrange = new THREE.Mesh(tailOrangeGeo, furMainMat);
+    tailOrange.castShadow = true;
+    const tailWhite = new THREE.Mesh(tailWhiteGeo, furAccentMat);
+    tailWhite.castShadow = true;
+    tailAnchor.add(tailOrange, tailWhite);
+    tailGroup.add(tailAnchor);
+
+  // ===========================================================================
+  // SPECIES 2: TABBY CAT ROGUE (Leather Jerkin + Under-Tunic, Pauldrons, Compass, Striped Tail)
+  // ===========================================================================
+  } else if (appearance.species === 'cat') {
+    buildAdventurerLegs(0.084, 0.145, 0.96);
+
+    // Green Under-Tunic Collar & Lower Skirt Split
+    const underTunicGeo = trackGeo(new THREE.CylinderGeometry(0.142, 0.188, 0.24, 18));
+    const underTunic = new THREE.Mesh(underTunicGeo, shirtMat);
+    underTunic.position.set(0, 0.21, 0);
+    underTunic.castShadow = true;
+    bodyGroup.add(underTunic);
+
+    // Sculpted Leather Adventurer Jerkin / Vest (colored by Vest swatch!)
+    const jerkinPts = [
+      new THREE.Vector2(0.001, 0.105),
+      new THREE.Vector2(0.196, 0.11),
+      new THREE.Vector2(0.176, 0.175),
+      new THREE.Vector2(0.172, 0.26),
+      new THREE.Vector2(0.15, 0.325),
+      new THREE.Vector2(0.001, 0.328),
+    ];
+    const jerkinGeo = trackGeo(new THREE.LatheGeometry(jerkinPts, 18));
+    const jerkin = new THREE.Mesh(jerkinGeo, vestMat);
+    jerkin.castShadow = true;
+    jerkin.receiveShadow = true;
+    bodyGroup.add(jerkin);
+
+    // Cream chest fluff + green collar V-peek
+    const chestFluffGeo = trackGeo(new THREE.SphereGeometry(0.068, 12, 10));
+    const chestFluff = new THREE.Mesh(chestFluffGeo, furAccentMat);
+    chestFluff.scale.set(1.05, 0.72, 0.55);
+    chestFluff.position.set(0, 0.315, -0.135);
+    bodyGroup.add(chestFluff);
+
+    // Riveted Shoulder Pauldrons & Horizontal Chest Buckle Straps
+    const pauldronGeo = trackGeo(new RoundedBoxGeometry(0.075, 0.036, 0.115, 2, 0.015));
+    const rivetGeo = trackGeo(new THREE.SphereGeometry(0.008, 6, 6));
+    for (const side of [-1, 1] as const) {
+      const pauldron = new THREE.Mesh(pauldronGeo, vestTrimMat);
+      pauldron.position.set(side * 0.138, 0.318, -0.01);
+      pauldron.rotation.z = -side * 0.28;
+      pauldron.castShadow = true;
+      bodyGroup.add(pauldron);
+
+      const riv = new THREE.Mesh(rivetGeo, goldMat);
+      riv.position.set(side * 0.145, 0.325, -0.05);
+      bodyGroup.add(riv);
+    }
+
+    const chestStrapGeo = trackGeo(new RoundedBoxGeometry(0.11, 0.018, 0.02, 1, 0.005));
+    const miniBuckleGeo = trackGeo(new RoundedBoxGeometry(0.026, 0.024, 0.024, 1, 0.004));
+    for (const sy of [0.265, 0.22]) {
+      const cs = new THREE.Mesh(chestStrapGeo, darkLeatherMat);
+      cs.position.set(0, sy, -0.172);
+      const mb = new THREE.Mesh(miniBuckleGeo, goldMat);
+      mb.position.set(0, sy, -0.175);
+      bodyGroup.add(cs, mb);
+    }
+
+    buildExplorerBeltAndSatchel(0.18, 0.186, 0.162, { hasCompass: true });
+
+    buildAdventurerArms({
+      shoulderX: 0.164,
+      shoulderY: 0.295,
+      sleeveMat: shirtMat,
+      hasBracer: true,
+      pawMat: furAccentMat,
+      pinkPads: true,
+    });
+
+    // Plump Round Sculpted Tabby Cat Head
+    headGroup.position.set(0, 0.345, 0);
+
+    const headSphereGeo = trackGeo(new THREE.SphereGeometry(0.205, 24, 20));
+    const headMesh = new THREE.Mesh(headSphereGeo, furMainMat);
+    headMesh.scale.set(1.16, 0.96, 0.98);
+    headMesh.position.set(0, 0.178, 0.005);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    // Soft Cream Lower Cheek & Chin Ruff + Cheek FluffCones
+    const chinMaskGeo = trackGeo(new THREE.SphereGeometry(0.175, 20, 16));
+    const chinMask = new THREE.Mesh(chinMaskGeo, furAccentMat);
+    chinMask.scale.set(1.18, 0.56, 0.94);
+    chinMask.position.set(0, 0.106, -0.025);
+    headGroup.add(chinMask);
+
+    const cheekTuftGeo = trackGeo(new THREE.ConeGeometry(0.068, 0.115, 10));
+    for (const side of [-1, 1] as const) {
+      const ct = new THREE.Mesh(cheekTuftGeo, furMainMat);
+      ct.position.set(side * 0.222, 0.132, -0.01);
+      ct.rotation.z = -side * (Math.PI / 2 + 0.15);
+      ct.scale.set(0.68, 1, 1.05);
+      headGroup.add(ct);
+    }
+
+    // Tabby Forehead M-Stripes & Side Cheek Stripes
+    const browStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.011, 0.062, 4, 8));
+    for (const sx of [-0.042, 0, 0.042]) {
+      const st = new THREE.Mesh(browStripeGeo, furStripeMat);
+      st.position.set(sx, 0.282, -0.152 + Math.abs(sx) * 0.22);
+      st.rotation.x = 0.58;
+      st.rotation.z = -sx * 3.2;
+      headGroup.add(st);
+    }
+    const cheekStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.009, 0.052, 4, 8));
+    for (const side of [-1, 1] as const) {
+      for (let k = 0; k < 2; k++) {
+        const cst = new THREE.Mesh(cheekStripeGeo, furStripeMat);
+        cst.position.set(side * 0.195, 0.165 - k * 0.028, -0.085);
+        cst.rotation.z = Math.PI / 2 - side * 0.15;
+        cst.rotation.y = -side * 0.52;
+        headGroup.add(cst);
+      }
+    }
+
+    // Plump Cream Muzzle Pads + Pink Triangle Nose + Happy Cat Grin + Fine Light Whiskers
+    const muzzlePuffGeo = trackGeo(new THREE.SphereGeometry(0.052, 14, 12));
+    for (const side of [-1, 1] as const) {
+      const mp = new THREE.Mesh(muzzlePuffGeo, furAccentMat);
+      mp.scale.set(1.08, 0.84, 0.88);
+      mp.position.set(side * 0.044, 0.125, -0.175);
+      headGroup.add(mp);
+    }
+
+    const noseGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.028, 4));
+    noseGeo.rotateX(Math.PI / 2);
+    noseGeo.rotateZ(Math.PI / 4);
+    const nose = new THREE.Mesh(noseGeo, pinkMat);
+    nose.scale.set(1.15, 0.85, 0.8);
+    nose.position.set(0, 0.148, -0.222);
+    headGroup.add(nose);
+
+    buildHappyMouth(headGroup, 0.088, -0.186, 0.96, true);
+
+    // Fine white whiskers
+    const whiskerGeo = trackGeo(new THREE.CylinderGeometry(0.0035, 0.002, 0.125, 5));
+    whiskerGeo.rotateZ(Math.PI / 2);
+    for (const side of [-1, 1] as const) {
+      for (const [wy, wzRot] of [
+        [0.134, 0.1],
+        [0.114, -0.08],
+      ] as const) {
+        const w = new THREE.Mesh(whiskerGeo, whiteMat);
+        w.position.set(side * 0.165, wy, -0.155);
+        w.rotation.z = side * wzRot;
+        w.rotation.y = -side * 0.25;
+        headGroup.add(w);
+      }
+    }
+
+    // Big Golden-Amber Puss-in-Boots Eyes (Eyeliner + Golden Iris + Large Dark Pupil + Catchlights!)
+    const rimEyeGeo = trackGeo(new THREE.SphereGeometry(0.056, 16, 14));
+    const irisGeo = trackGeo(new THREE.SphereGeometry(0.051, 16, 14));
+    const pupilGeo = trackGeo(new THREE.SphereGeometry(0.039, 14, 12));
+    const catchBigGeo = trackGeo(new THREE.SphereGeometry(0.017, 8, 8));
+    const catchSmallGeo = trackGeo(new THREE.SphereGeometry(0.008, 6, 6));
+
+    for (const side of [-1, 1] as const) {
+      const eyeHolder = new THREE.Group();
+      eyeHolder.position.set(side * 0.095, 0.188, -0.166);
+
+      const liner = new THREE.Mesh(rimEyeGeo, darkMat);
+      liner.scale.set(1.04, 1.08, 0.55);
+
+      const iris = new THREE.Mesh(irisGeo, amberIrisMat);
+      iris.scale.set(1.0, 1.02, 0.58);
+      iris.position.z = -0.005;
+
+      const pupil = new THREE.Mesh(pupilGeo, darkMat);
+      pupil.scale.set(0.92, 0.98, 0.62);
+      pupil.position.z = -0.015;
+
+      const c1 = new THREE.Mesh(catchBigGeo, whiteMat);
+      c1.position.set(-0.015, 0.019, -0.038);
+      const c2 = new THREE.Mesh(catchSmallGeo, whiteMat);
+      c2.position.set(0.016, -0.016, -0.038);
+
+      eyeHolder.add(liner, iris, pupil, c1, c2);
+      headGroup.add(eyeHolder);
+      eyeMeshes.push(eyeHolder);
+    }
+
+    // Optional Sleek Rogue Headband (hidden when 'none', visible when player picks a color!)
+    const catBandGeo = trackGeo(new THREE.TorusGeometry(0.204, 0.028, 10, 26));
+    catBandGeo.rotateX(Math.PI / 2 - 0.1);
+    const catBand = new THREE.Mesh(catBandGeo, headbandMat);
+    catBand.scale.set(1.12, 1, 0.96);
+    catBand.position.set(0, 0.258, 0.004);
+    headbandGroup.add(catBand);
+
+    const catKnotGeo = trackGeo(new THREE.SphereGeometry(0.032, 8, 8));
+    const catKnot = new THREE.Mesh(catKnotGeo, headbandMat);
+    catKnot.position.set(0, 0.245, 0.205);
+    const catRibGeo = trackGeo(new THREE.ConeGeometry(0.024, 0.11, 6));
+    for (const side of [-1, 1] as const) {
+      const cr = new THREE.Mesh(catRibGeo, headbandMat);
+      cr.position.set(side * 0.036, 0.2, 0.235);
+      cr.rotation.set(0.75, side * 0.25, side * 0.35);
+      headbandGroup.add(cr);
+    }
+    headbandGroup.add(catKnot);
+
+    // Perky Wide-Base Pointed Cat Ears with Soft Pink Inner Ears
+    earsGroup.position.set(0, 0.295, 0.01);
+    const catEarGeo = trackGeo(new THREE.ConeGeometry(0.088, 0.185, 12));
+    const catEarInGeo = trackGeo(new THREE.ConeGeometry(0.054, 0.125, 10));
+    for (const side of [-1, 1] as const) {
+      const ear = new THREE.Group();
+      ear.position.set(side * 0.155, 0.062, 0);
+      ear.rotation.z = -side * 0.38;
+
+      const outer = new THREE.Mesh(catEarGeo, furMainMat);
+      outer.scale.set(1, 1, 0.56);
+      outer.castShadow = true;
+
+      const inner = new THREE.Mesh(catEarInGeo, pinkMat);
+      inner.scale.set(1, 1, 0.38);
+      inner.position.set(0, -0.014, -0.03);
+
       ear.add(outer, inner);
       earsGroup.add(ear);
     }
 
+    // Striped Upward-Curling Cat Tail with Fluffy White Tip
+    tailGroup.position.set(0, 0.15, 0.165);
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.04, 0.05, 0.11),
+      new THREE.Vector3(0.09, 0.17, 0.17),
+      new THREE.Vector3(0.11, 0.31, 0.14),
+      new THREE.Vector3(0.08, 0.41, 0.19),
+    ]);
+    const tailTubeGeo = trackGeo(new THREE.TubeGeometry(tailCurve, 20, 0.04, 10, false));
+    const tailMesh = new THREE.Mesh(tailTubeGeo, furMainMat);
+    tailMesh.castShadow = true;
+    tailGroup.add(tailMesh);
+
+    const ringStripeGeo = trackGeo(new THREE.TorusGeometry(0.039, 0.009, 6, 12));
+    for (const tPos of [0.28, 0.5, 0.72]) {
+      const pt = tailCurve.getPoint(tPos);
+      const tan = tailCurve.getTangent(tPos);
+      const ring = new THREE.Mesh(ringStripeGeo, furStripeMat);
+      ring.position.copy(pt);
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan);
+      tailGroup.add(ring);
+    }
+
+    const tailTipGeo = trackGeo(new THREE.SphereGeometry(0.046, 12, 10));
+    const tailTip = new THREE.Mesh(tailTipGeo, furAccentMat);
+    tailTip.scale.set(1, 1.25, 1);
+    tailTip.position.set(0.08, 0.425, 0.195);
+    tailGroup.add(tailTip);
+
+  // ===========================================================================
+  // SPECIES 3: CAPYBARA SAFARI EXPLORER (Safari Boonie Hat, Collared Pocketed Vest, Satchel)
+  // ===========================================================================
+  } else {
+    buildAdventurerLegs(0.096, 0.14, 1.06);
+
+    // Khaki Explorer Under-Shirt + Open-Front Safari Vest (LatheGeometry chubby torso)
+    const safariPts = [
+      new THREE.Vector2(0.001, 0.095),
+      new THREE.Vector2(0.218, 0.105),
+      new THREE.Vector2(0.222, 0.18),
+      new THREE.Vector2(0.205, 0.265),
+      new THREE.Vector2(0.168, 0.33),
+      new THREE.Vector2(0.001, 0.334),
+    ];
+    const vestBodyGeo = trackGeo(new THREE.LatheGeometry(safariPts, 20));
+    const vestBody = new THREE.Mesh(vestBodyGeo, vestMat);
+    vestBody.castShadow = true;
+    vestBody.receiveShadow = true;
+    bodyGroup.add(vestBody);
+
+    // Khaki Shirt Center Placket, Buttons & Folded Shirt Collar Flaps
+    const placketGeo = trackGeo(new RoundedBoxGeometry(0.068, 0.19, 0.025, 1, 0.008));
+    const placket = new THREE.Mesh(placketGeo, shirtMat);
+    placket.position.set(0, 0.225, -0.204);
+    bodyGroup.add(placket);
+
+    const collarFlapGeo = trackGeo(new RoundedBoxGeometry(0.082, 0.042, 0.028, 1, 0.008));
+    for (const side of [-1, 1] as const) {
+      const flap = new THREE.Mesh(collarFlapGeo, shirtMat);
+      flap.position.set(side * 0.062, 0.326, -0.168);
+      flap.rotation.set(0.35, -side * 0.28, -side * 0.38);
+      bodyGroup.add(flap);
+    }
+
+    // Two 3D Safari Chest Flap Pockets with Brass Buttons!
+    const pocketGeo = trackGeo(new RoundedBoxGeometry(0.064, 0.062, 0.026, 1, 0.008));
+    const pocketFlapGeo = trackGeo(new RoundedBoxGeometry(0.068, 0.024, 0.03, 1, 0.006));
+    const btnGeo = trackGeo(new THREE.SphereGeometry(0.008, 6, 6));
+    for (const side of [-1, 1] as const) {
+      const px = side * 0.095;
+      const pkt = new THREE.Mesh(pocketGeo, vestTrimMat);
+      pkt.position.set(px, 0.245, -0.195);
+      pkt.rotation.y = -side * 0.36;
+
+      const pFlap = new THREE.Mesh(pocketFlapGeo, vestMat);
+      pFlap.position.set(px, 0.268, -0.198);
+      pFlap.rotation.y = -side * 0.36;
+
+      const btn = new THREE.Mesh(btnGeo, goldMat);
+      btn.position.set(px, 0.262, -0.212);
+      bodyGroup.add(pkt, pFlap, btn);
+    }
+
+    buildExplorerBeltAndSatchel(0.215, 0.22, 0.158);
+
+    buildAdventurerArms({
+      shoulderX: 0.186,
+      shoulderY: 0.295,
+      sleeveMat: shirtMat,
+      hasBracer: false,
+      pawMat: darkLeatherMat,
+    });
+
+    // Pear-Shaped Chubby Capybara Head (Plump Lower Cheeks + Broad Rounded Snout + Happy Smile!)
+    headGroup.position.set(0, 0.34, -0.01);
+
+    // Upper Cranium
+    const upperHeadGeo = trackGeo(new THREE.SphereGeometry(0.188, 22, 18));
+    const upperHead = new THREE.Mesh(upperHeadGeo, furMainMat);
+    upperHead.scale.set(1.12, 0.96, 1.04);
+    upperHead.position.set(0, 0.195, 0.01);
+    upperHead.castShadow = true;
+    headGroup.add(upperHead);
+
+    // Wide Chubby Pear Lower Cheeks
+    const cheekLobeGeo = trackGeo(new THREE.SphereGeometry(0.135, 18, 16));
+    for (const side of [-1, 1] as const) {
+      const lobe = new THREE.Mesh(cheekLobeGeo, furMainMat);
+      lobe.scale.set(1.05, 0.85, 0.98);
+      lobe.position.set(side * 0.105, 0.125, -0.035);
+      lobe.castShadow = true;
+      headGroup.add(lobe);
+    }
+
+    // Broad Soft Rounded Capybara Muzzle + Lighter Cheek Pads + Taupe Snout Nose Bridge
+    const muzzleGeo = trackGeo(new THREE.SphereGeometry(0.138, 20, 16));
+    const muzzle = new THREE.Mesh(muzzleGeo, furAccentMat);
+    muzzle.scale.set(1.12, 0.84, 1.05);
+    muzzle.position.set(0, 0.132, -0.125);
+    muzzle.castShadow = true;
+    headGroup.add(muzzle);
+
+    // Iconic Grey-Taupe Capybara Nose Pad & Nostrils
+    const nosePadGeo = trackGeo(new THREE.SphereGeometry(0.068, 16, 14));
+    const nosePad = new THREE.Mesh(nosePadGeo, snoutTaupeMat);
+    nosePad.scale.set(1.08, 0.88, 0.72);
+    nosePad.position.set(0, 0.172, -0.228);
+    headGroup.add(nosePad);
+
+    const nostrilGeo = trackGeo(new THREE.SphereGeometry(0.015, 8, 8));
+    for (const side of [-1, 1] as const) {
+      const nost = new THREE.Mesh(nostrilGeo, darkMat);
+      nost.scale.set(0.95, 1.15, 0.7);
+      nost.position.set(side * 0.03, 0.172, -0.272);
+      headGroup.add(nost);
+    }
+
+    // Philtrum vertical groove + happy open smile with rosy tongue!
+    const philtrumGeo = trackGeo(new THREE.CapsuleGeometry(0.005, 0.038, 4, 6));
+    const philtrum = new THREE.Mesh(philtrumGeo, snoutTaupeMat);
+    philtrum.position.set(0, 0.132, -0.258);
+    headGroup.add(philtrum);
+
+    buildHappyMouth(headGroup, 0.088, -0.212, 0.98, false);
+
+    // Warm Glossy Dark-Brown Eyes with Friendly Catchlights
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.04, 14, 12));
+    const catchBigGeo = trackGeo(new THREE.SphereGeometry(0.014, 8, 8));
+    const catchSmallGeo = trackGeo(new THREE.SphereGeometry(0.007, 6, 6));
+    for (const side of [-1, 1] as const) {
+      const eyeHolder = new THREE.Group();
+      eyeHolder.position.set(side * 0.118, 0.21, -0.155);
+      const eye = new THREE.Mesh(eyeGeo, darkMat);
+      eye.scale.set(0.92, 1.06, 0.85);
+      const c1 = new THREE.Mesh(catchBigGeo, whiteMat);
+      c1.position.set(-0.01, 0.015, -0.03);
+      const c2 = new THREE.Mesh(catchSmallGeo, whiteMat);
+      c2.position.set(0.011, -0.012, -0.03);
+      eyeHolder.add(eye, c1, c2);
+      headGroup.add(eyeHolder);
+      eyeMeshes.push(eyeHolder);
+    }
+
+    // Cute Rounded Capybara Ears peeking right under the Safari Hat brim
+    earsGroup.position.set(0, 0.275, 0.035);
+    const capEarGeo = trackGeo(new THREE.SphereGeometry(0.048, 12, 10));
+    const capEarInGeo = trackGeo(new THREE.SphereGeometry(0.03, 10, 8));
+    for (const side of [-1, 1] as const) {
+      const ear = new THREE.Group();
+      ear.position.set(side * 0.175, 0.015, 0);
+      ear.rotation.z = -side * 0.35;
+      ear.rotation.y = side * 0.25;
+
+      const outer = new THREE.Mesh(capEarGeo, furMainMat);
+      outer.scale.set(0.85, 1.08, 0.45);
+      outer.castShadow = true;
+
+      const inner = new THREE.Mesh(capEarInGeo, pinkMat);
+      inner.scale.set(0.8, 0.95, 0.35);
+      inner.position.set(0, -0.004, -0.014);
+
+      ear.add(outer, inner);
+      earsGroup.add(ear);
+    }
+
+    // Sculpted Explorer Safari Bucket / Boonie Hat (colored by Headband/Hat swatch!)
+    const hatHolder = new THREE.Group();
+    hatHolder.position.set(0, 0.248, 0.008);
+    hatHolder.rotation.x = -0.1; // tilted slightly back to show friendly eyes & brow!
+
+    const hatPts = [
+      new THREE.Vector2(0.285, -0.018),
+      new THREE.Vector2(0.292, -0.004),
+      new THREE.Vector2(0.235, 0.024),
+      new THREE.Vector2(0.192, 0.032),
+      new THREE.Vector2(0.174, 0.105),
+      new THREE.Vector2(0.142, 0.142),
+      new THREE.Vector2(0.065, 0.132),
+      new THREE.Vector2(0.001, 0.128),
+    ];
+    const hatGeo = trackGeo(new THREE.LatheGeometry(hatPts, 26));
+    const hatMesh = new THREE.Mesh(hatGeo, headbandMat);
+    hatMesh.scale.set(1.06, 1.0, 1.08);
+    hatMesh.castShadow = true;
+    hatHolder.add(hatMesh);
+
+    // Contrasting Leather Hatband + Side Brass Button + Tucked Explorer Feather
+    const hatBandGeo = trackGeo(new THREE.CylinderGeometry(0.186, 0.196, 0.03, 24));
+    const hatBand = new THREE.Mesh(hatBandGeo, leatherMat);
+    hatBand.scale.set(1.06, 1, 1.08);
+    hatBand.position.y = 0.044;
+    hatHolder.add(hatBand);
+
+    const hatBtnGeo = trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 12));
+    hatBtnGeo.rotateZ(Math.PI / 2);
+    const hatBtn = new THREE.Mesh(hatBtnGeo, shirtMat);
+    hatBtn.position.set(0.198, 0.046, -0.04);
+    hatHolder.add(hatBtn);
+
+    const capFeatherGeo = trackGeo(new THREE.ConeGeometry(0.02, 0.095, 8));
+    const capFeather = new THREE.Mesh(capFeatherGeo, shirtMat);
+    capFeather.position.set(0.196, 0.088, -0.02);
+    capFeather.rotation.set(0.28, 0, -0.32);
+    capFeather.scale.set(1, 1, 0.3);
+    hatHolder.add(capFeather);
+
+    headbandGroup.add(hatHolder);
+
     // Cute Stubby Nub Tail
-    tailGroup.position.set(0, 0.13, 0.21);
-    const nubGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8));
-    const nub = new THREE.Mesh(nubGeo, furAccentMat);
+    tailGroup.position.set(0, 0.135, 0.215);
+    const nubGeo = trackGeo(new THREE.SphereGeometry(0.048, 10, 10));
+    const nub = new THREE.Mesh(nubGeo, furMainMat);
     nub.scale.set(1, 0.9, 1.15);
     tailGroup.add(nub);
   }
@@ -618,7 +1298,9 @@ export function buildAnimalCharacterRig(
     const c = computeColors(next, isTwin);
     furMainMat.color.copy(c.furMain);
     furAccentMat.color.copy(c.furAccent);
+    furStripeMat.color.copy(c.furStripe);
     vestMat.color.copy(c.vest);
+    vestTrimMat.color.copy(c.vestTrim);
     headbandMat.color.copy(c.headband);
     headbandGroup.visible = c.hasHeadband;
   };
@@ -635,6 +1317,10 @@ export function buildAnimalCharacterRig(
     tailGroup,
     earsGroup,
     headbandGroup,
+    leftArmGroup,
+    rightArmGroup,
+    leftLegGroup,
+    rightLegGroup,
     eyeMeshes,
     materials: {
       furMain: furMainMat,
@@ -680,7 +1366,7 @@ export class CharacterTurntablePreview {
   private dragYaw = 0;
   private idleSinceDrag = 5;
   private emoteTimer = 0;
-  private emoteDuration = 0.75;
+  private emoteDuration = 0.85;
   private onTapCallback?: (species: CharacterAppearance['species']) => void;
 
   private readonly onPointerDown = (e: PointerEvent) => {
@@ -723,7 +1409,7 @@ export class CharacterTurntablePreview {
   };
 
   public triggerTapEmote(): void {
-    this.emoteDuration = this.currentAppearance.species === 'fox' ? 0.72 : 0.68;
+    this.emoteDuration = this.currentAppearance.species === 'fox' ? 0.85 : 0.82;
     this.emoteTimer = this.emoteDuration;
     this.popScale = 0.9;
     this.popVelocity = 3.2;
@@ -759,20 +1445,20 @@ export class CharacterTurntablePreview {
     this.container.appendChild(canvas);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xe9f6f8);
+    this.scene.background = new THREE.Color(0xe5f4f8);
 
-    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-    this.camera.position.set(0.16, 0.72, 2.05);
-    this.camera.lookAt(0, 0.34, 0);
+    this.camera = new THREE.PerspectiveCamera(31, 1, 0.1, 20);
+    this.camera.position.set(0.14, 0.78, 2.22);
+    this.camera.lookAt(0, 0.37, 0);
 
-    // Soft sunny studio lighting
-    const hemi = new THREE.HemisphereLight(0xf6fcff, 0xd8c3a5, 1.05);
+    // Soft sunny forest-glade studio lighting
+    const hemi = new THREE.HemisphereLight(0xf8fdff, 0xc8dca8, 1.08);
     this.scene.add(hemi);
 
-    const keySun = new THREE.DirectionalLight(0xfff6df, 1.9);
-    keySun.position.set(2.2, 3.8, 2.8);
+    const keySun = new THREE.DirectionalLight(0xfff5dc, 1.92);
+    keySun.position.set(2.2, 3.9, 2.9);
     keySun.castShadow = true;
-    keySun.shadow.mapSize.set(512, 512);
+    keySun.shadow.mapSize.set(1024, 1024);
     keySun.shadow.camera.near = 0.5;
     keySun.shadow.camera.far = 12;
     keySun.shadow.camera.left = -1.2;
@@ -782,8 +1468,8 @@ export class CharacterTurntablePreview {
     keySun.shadow.bias = -0.0005;
     this.scene.add(keySun);
 
-    const rimLight = new THREE.DirectionalLight(0xbbeeff, 0.65);
-    rimLight.position.set(-2.0, 1.8, -1.6);
+    const rimLight = new THREE.DirectionalLight(0xbbeeff, 0.7);
+    rimLight.position.set(-2.0, 1.9, -1.6);
     this.scene.add(rimLight);
 
     // Turntable group (faces character slightly front-3/4 toward user at +Z)
@@ -791,22 +1477,22 @@ export class CharacterTurntablePreview {
     this.turntableGroup.rotation.y = Math.PI - 0.22;
     this.scene.add(this.turntableGroup);
 
-    // Warm sunlit circular stone turntable pedestal
-    const topGeo = new THREE.CylinderGeometry(0.5, 0.54, 0.08, 28);
-    const topMat = new THREE.MeshStandardMaterial({ color: 0xf4e3c1, roughness: 0.7 });
+    // Runic grassy stone turntable pedestal
+    const topGeo = new THREE.CylinderGeometry(0.52, 0.55, 0.08, 32);
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xf4e4c3, roughness: 0.72 });
     const topMesh = new THREE.Mesh(topGeo, topMat);
     topMesh.position.y = -0.04;
     topMesh.receiveShadow = true;
     this.turntableGroup.add(topMesh);
 
-    const trimGeo = new THREE.CylinderGeometry(0.55, 0.58, 0.07, 28);
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xc99c6b, roughness: 0.84 });
+    const trimGeo = new THREE.CylinderGeometry(0.56, 0.6, 0.075, 32);
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xb98b5c, roughness: 0.85 });
     const trimMesh = new THREE.Mesh(trimGeo, trimMat);
     trimMesh.position.y = -0.115;
     trimMesh.receiveShadow = true;
     this.turntableGroup.add(trimMesh);
 
-    const ringGeo = new THREE.RingGeometry(0.39, 0.44, 28);
+    const ringGeo = new THREE.RingGeometry(0.4, 0.45, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0xffd166,
@@ -818,14 +1504,24 @@ export class CharacterTurntablePreview {
     ringMesh.position.y = 0.002;
     this.turntableGroup.add(ringMesh);
 
-    this.pedestalGeos.push(topGeo, trimGeo, ringGeo);
-    this.pedestalMats.push(topMat, trimMat, ringMat);
+    // Decorative mossy rim tufts on pedestal edge
+    const mossGeo = new THREE.SphereGeometry(0.048, 8, 8);
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x67c26f, roughness: 0.75 });
+    for (const ang of [1.85, 2.05, -1.75]) {
+      const m = new THREE.Mesh(mossGeo, mossMat);
+      m.scale.set(1.3, 0.55, 1.1);
+      m.position.set(Math.sin(ang) * 0.46, 0.008, Math.cos(ang) * 0.46);
+      this.turntableGroup.add(m);
+    }
+
+    this.pedestalGeos.push(topGeo, trimGeo, ringGeo, mossGeo);
+    this.pedestalMats.push(topMat, trimMat, ringMat, mossMat);
 
     // 3D curved bidirectional spin-orbit arrow floating around the front of the pedestal
     this.spinCueGroup = new THREE.Group();
     this.scene.add(this.spinCueGroup);
 
-    const cueRadius = 0.65;
+    const cueRadius = 0.67;
     const cueY = 0.015;
     const halfArc = 0.64;
     const arcPts: THREE.Vector3[] = [];
@@ -933,9 +1629,9 @@ export class CharacterTurntablePreview {
       this.rig.applyColors(this.currentAppearance);
     }
 
-    // Trigger cute bouncy spring pop
-    this.popScale = 0.82;
-    this.popVelocity = 3.8;
+    // Trigger cute bouncy spring pop + cheerful greeting wave!
+    this.popScale = 0.84;
+    this.popVelocity = 3.6;
   }
 
   public resize(): void {
@@ -1001,7 +1697,7 @@ export class CharacterTurntablePreview {
     }
     const baseYaw = Math.PI - 0.22 + Math.sin(this.clockTime * 0.9) * 0.06;
 
-    // Optional tap-emote overlay (per-species happy reaction)
+    // Optional tap-emote overlay (per-species happy reaction + waving hand!)
     let emoteSpinY = 0;
     let emoteHopY = 0;
     let emoteTiltZ = 0;
@@ -1010,6 +1706,7 @@ export class CharacterTurntablePreview {
     let emoteHeadZ = 0;
     let emoteTailBoost = 1;
     let emoteEarZ = 0;
+    let waveAngleZ = 0;
     let forceHappySquint = false;
 
     if (this.emoteTimer > 0) {
@@ -1017,29 +1714,29 @@ export class CharacterTurntablePreview {
       const p = 1 - this.emoteTimer / this.emoteDuration; // 0 -> 1
       const env = Math.sin(p * Math.PI); // smooth 0 -> 1 -> 0 envelope
 
+      // Cheerful overhead paw wave (like the concept art pose!)
+      waveAngleZ = env * (1.85 + Math.sin(p * Math.PI * 6) * 0.35);
+
       if (this.currentAppearance.species === 'fox') {
-        // Fox: energetic 360° celebratory hop-spin + rapid tail wag!
         const easedSpin = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
         emoteSpinY = easedSpin * Math.PI * 2;
-        emoteHopY = Math.sin(p * Math.PI) * 0.19;
-        emoteTailBoost = 3.2;
-        emoteEarZ = env * 0.18;
+        emoteHopY = Math.sin(p * Math.PI) * 0.17;
+        emoteTailBoost = 3.0;
+        emoteEarZ = env * 0.16;
         forceHappySquint = env > 0.35;
       } else if (this.currentAppearance.species === 'cat') {
-        // Cat: playful double pounce-hop + sassy head tilt & fast tail flick!
-        emoteHopY = Math.abs(Math.sin(p * Math.PI * 2)) * 0.13 * env;
-        emoteHeadZ = Math.sin(p * Math.PI * 2) * 0.26 * env;
-        emoteHeadY = Math.sin(p * Math.PI) * 0.22;
-        emoteTiltZ = Math.sin(p * Math.PI * 2) * 0.09 * env;
-        emoteTailBoost = 2.8;
+        emoteHopY = Math.abs(Math.sin(p * Math.PI * 2)) * 0.12 * env;
+        emoteHeadZ = Math.sin(p * Math.PI * 2) * 0.24 * env;
+        emoteHeadY = Math.sin(p * Math.PI) * 0.2;
+        emoteTiltZ = Math.sin(p * Math.PI * 2) * 0.08 * env;
+        emoteTailBoost = 2.6;
         forceHappySquint = env > 0.25;
       } else {
-        // Capybara: chill comedic proud chest-puff + happy side-to-side shimmy!
         emoteHopY = Math.sin(p * Math.PI) * 0.07;
-        emotePitchX = -env * 0.14;
-        emoteSpinY = Math.sin(p * Math.PI * 5) * 0.24 * env;
-        emoteTiltZ = Math.sin(p * Math.PI * 5) * 0.08 * env;
-        emoteEarZ = Math.sin(p * Math.PI * 6) * 0.2 * env;
+        emotePitchX = -env * 0.12;
+        emoteSpinY = Math.sin(p * Math.PI * 5) * 0.22 * env;
+        emoteTiltZ = Math.sin(p * Math.PI * 5) * 0.07 * env;
+        emoteEarZ = Math.sin(p * Math.PI * 6) * 0.18 * env;
         forceHappySquint = env > 0.2;
       }
     }
@@ -1064,11 +1761,24 @@ export class CharacterTurntablePreview {
     this.popGroup.rotation.z = emoteTiltZ;
     this.popGroup.rotation.x = emotePitchX;
 
-    // 3. Gentle breathing bob, head tilt, tail sway, blink & ear twitch
-    this.rig.bodyGroup.position.y = Math.sin(this.clockTime * 2.8) * 0.015;
+    // 3. Gentle breathing bob, arm sway / wave, head tilt, tail sway, blink & ear twitch
+    const breath = Math.sin(this.clockTime * 2.8);
+    this.rig.bodyGroup.position.y = breath * 0.012;
     this.rig.headGroup.rotation.y = Math.sin(this.clockTime * 1.3) * 0.09 + emoteHeadY;
     this.rig.headGroup.rotation.z = Math.sin(this.clockTime * 1.8) * 0.04 + emoteHeadZ;
-    this.rig.headGroup.rotation.x = Math.sin(this.clockTime * 2.2) * 0.03;
+    this.rig.headGroup.rotation.x = Math.sin(this.clockTime * 2.2) * 0.028;
+
+    // Articulated arm breathing + happy wave on tap
+    const armBreath = Math.sin(this.clockTime * 2.8 + 0.6) * 0.06;
+    if (this.currentAppearance.species === 'cat') {
+      // Cat waves left paw (+X) like the Cat concept illustration!
+      this.rig.rightArmGroup.rotation.z = waveAngleZ > 0 ? -waveAngleZ : -armBreath;
+      this.rig.leftArmGroup.rotation.z = armBreath;
+    } else {
+      // Fox & Capybara wave right paw (-X) like their concept illustrations!
+      this.rig.leftArmGroup.rotation.z = waveAngleZ > 0 ? waveAngleZ : armBreath;
+      this.rig.rightArmGroup.rotation.z = -armBreath;
+    }
 
     this.rig.tailGroup.rotation.y =
       Math.sin(this.clockTime * 4.2 * emoteTailBoost) * (0.22 * Math.min(1.8, emoteTailBoost));

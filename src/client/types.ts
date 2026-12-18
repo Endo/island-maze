@@ -32,34 +32,36 @@ export const FUR_PALETTES: Record<AnimalSpecies, FurPalette[]> = {
     { id: 'lilac', label: { en: 'Blueberry', es: 'Azul Gris' }, main: '#7e8ea6', accent: '#eef3f9' },
   ],
   capybara: [
-    { id: 'cocoa', label: { en: 'Cinnamon', es: 'Canela' }, main: '#a9714b', accent: '#7f5133' },
-    { id: 'honey', label: { en: 'Honey', es: 'Miel' }, main: '#c9935b', accent: '#9b6b3c' },
-    { id: 'chestnut', label: { en: 'Espresso', es: 'Cacao' }, main: '#754c34', accent: '#533321' },
-    { id: 'peach', label: { en: 'Creamy', es: 'Crema' }, main: '#dfb88c', accent: '#b3895d' },
+    { id: 'honey', label: { en: 'Honey', es: 'Miel' }, main: '#c98a4e', accent: '#edd0ab' },
+    { id: 'cocoa', label: { en: 'Cinnamon', es: 'Canela' }, main: '#a9714b', accent: '#dfc09c' },
+    { id: 'chestnut', label: { en: 'Espresso', es: 'Cacao' }, main: '#754c34', accent: '#b89272' },
+    { id: 'peach', label: { en: 'Creamy', es: 'Crema' }, main: '#dfb88c', accent: '#fff0db' },
   ],
 };
 
 export const HEADBAND_COLORS: { id: string; color: string; label: { en: string; es: string } }[] = [
+  { id: 'ranger', color: '#4d9057', label: { en: 'Leaf', es: 'Hoja' } },
+  { id: 'safari', color: '#9ba16b', label: { en: 'Safari', es: 'Safari' } },
   { id: 'crimson', color: '#ef476f', label: { en: 'Berry', es: 'Frambuesa' } },
   { id: 'gold', color: '#ffb703', label: { en: 'Sun', es: 'Sol' } },
   { id: 'sky', color: '#00b4d8', label: { en: 'Sky', es: 'Cielo' } },
-  { id: 'emerald', color: '#2ec4b6', label: { en: 'Mint', es: 'Menta' } },
   { id: 'violet', color: '#9b5de5', label: { en: 'Grape', es: 'Uva' } },
-  { id: 'none', color: 'none', label: { en: 'None', es: 'Sin cinta' } },
+  { id: 'none', color: 'none', label: { en: 'None', es: 'Sin gorro' } },
 ];
 
 export const VEST_COLORS: { id: string; color: string; label: { en: string; es: string } }[] = [
-  { id: 'forest', color: '#2d936c', label: { en: 'Forest', es: 'Bosque' } },
-  { id: 'coral', color: '#ff6b6b', label: { en: 'Coral', es: 'Coral' } },
+  { id: 'forest', color: '#3b8c52', label: { en: 'Forest', es: 'Bosque' } },
+  { id: 'leather', color: '#8d5531', label: { en: 'Leather', es: 'Cuero' } },
+  { id: 'olive', color: '#6b8e4e', label: { en: 'Olive', es: 'Oliva' } },
   { id: 'royal', color: '#4361ee', label: { en: 'Ocean', es: 'Océano' } },
-  { id: 'amber', color: '#f4a261', label: { en: 'Amber', es: 'Ámbar' } },
+  { id: 'coral', color: '#ff6b6b', label: { en: 'Coral', es: 'Coral' } },
   { id: 'plum', color: '#8338ec', label: { en: 'Plum', es: 'Ciruela' } },
 ];
 
 export const DEFAULT_APPEARANCES: CharacterAppearance[] = [
-  { species: 'fox', furPaletteId: 'classic', headbandColor: '#ef476f', vestColor: '#2d936c' },
-  { species: 'cat', furPaletteId: 'ginger', headbandColor: '#00b4d8', vestColor: '#4361ee' },
-  { species: 'capybara', furPaletteId: 'cocoa', headbandColor: '#ffb703', vestColor: '#2d936c' },
+  { species: 'fox', furPaletteId: 'classic', headbandColor: '#4d9057', vestColor: '#3b8c52' },
+  { species: 'cat', furPaletteId: 'ginger', headbandColor: 'none', vestColor: '#8d5531' },
+  { species: 'capybara', furPaletteId: 'honey', headbandColor: '#9ba16b', vestColor: '#6b8e4e' },
 ];
 
 export interface IDioramaRenderer {

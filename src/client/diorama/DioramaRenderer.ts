@@ -15,6 +15,26 @@ import {
   IDioramaRenderer,
 } from '../types';
 import { AnimalRigResult, buildAnimalCharacterRig } from './CharacterModels';
+import { worldAssets, WorldModelKey } from './WorldAssets';
+
+function hashLevelSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function makeSeededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 type CameraMode = 'angled' | 'straight';
 
@@ -110,9 +130,32 @@ const CAMERA_PARAMS: Record<CameraMode, { yaw: number; pitch: number }> = {
 
 const DEFAULT_HALF_H = 4.95;
 const MIN_HALF_H = 2.8;
-const MAX_HALF_H = 7.5;
+const MAX_HALF_H = 8.4;
 const DOCK_FRAMING_OFFSET = 0.85;
-const WALK_BOUNDS_PAD = 1.2;
+const WALK_BOUNDS_PAD = 2.1;
+
+interface CloudVisual {
+  group: THREE.Group;
+  baseAngle: number;
+  radius: number;
+  speed: number;
+  baseY: number;
+  phase: number;
+}
+
+interface FloatingFloraVisual {
+  group: THREE.Group;
+  baseY: number;
+  phase: number;
+}
+
+interface WallSlotAnchor {
+  x: number;
+  y: number;
+  wx: number;
+  wz: number;
+  fallbackGroup: THREE.Group;
+}
 
 interface SignalTileVisual {
   x: number;
@@ -295,6 +338,15 @@ export class DioramaRenderer implements IDioramaRenderer {
   private playerAppearance: CharacterAppearance = { ...DEFAULT_APPEARANCES[0] };
   private blockVisuals: BlockVisual[] = [];
 
+  // 3D GLTF World Scenery & Animated Environmental Props
+  private levelLoadGen = 0;
+  private worldModelsPopulated = false;
+  private wallAnchors: WallSlotAnchor[] = [];
+  private bridgeDeckHolders: { bridge: BridgeTileVisual; fallbackPlanks: THREE.Group }[] = [];
+  private blockCoreHolders: { block: BlockVisual; fallbackMesh: THREE.Mesh }[] = [];
+  private cloudVisuals: CloudVisual[] = [];
+  private floatingFlora: FloatingFloraVisual[] = [];
+
   // Animation state
   private transitionElapsed = 1;
   private transitionDuration = 0;
@@ -331,23 +383,26 @@ export class DioramaRenderer implements IDioramaRenderer {
     const palette = BIOME_PALETTES[this.currentBiome];
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.sky);
-    this.scene.fog = new THREE.Fog(palette.fog, 32, 85);
+    this.scene.fog = new THREE.Fog(palette.fog, 36, 96);
 
-    this.camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    this.camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 120);
+
+    // Kick off non-blocking preload of all 3D world models immediately
+    void worldAssets.preloadAll();
 
     // Lighting: bright hemisphere + warm shadow-casting sun
     this.hemiLight = new THREE.HemisphereLight(
       palette.hemiSky,
       palette.hemiGround,
-      0.95
+      0.98
     );
     this.hemiLight.position.set(0, 15, 0);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(palette.sunColor, 1.85);
+    this.sunLight = new THREE.DirectionalLight(palette.sunColor, 1.88);
     this.sunLight.position.set(7.5, 13.5, 8.5);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 38;
     const shadowBound = 10;
@@ -493,8 +548,8 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.levelHeight = level.height;
     this.setBiome(level.biome);
 
-    // Adjust shadow frustum to comfortably cover the visible island area around currentFocus
-    const shadowBound = Math.max(10, Math.max(level.width, level.height) * 0.65 + 2.5);
+    // Adjust shadow frustum to cover both the playable island and nearby outcrop islets
+    const shadowBound = Math.max(13.5, Math.max(level.width, level.height) * 0.78 + 5.2);
     this.sunLight.shadow.camera.left = -shadowBound;
     this.sunLight.shadow.camera.right = shadowBound;
     this.sunLight.shadow.camera.top = shadowBound;
@@ -584,17 +639,21 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
 
           if (tile.kind === 'wall') {
+            const fallbackWall = new THREE.Group();
             const curb = new THREE.Mesh(wallCurbGeo, wallCurbMat);
             curb.position.set(wx, 0.13, wz);
             curb.castShadow = true;
             curb.receiveShadow = true;
-            this.worldGroup.add(curb);
+            fallbackWall.add(curb);
 
             const mossCap = new THREE.Mesh(wallMossGeo, this.accentMat);
             mossCap.position.set(wx, 0.3, wz);
             mossCap.castShadow = true;
             mossCap.receiveShadow = true;
-            this.worldGroup.add(mossCap);
+            fallbackWall.add(mossCap);
+
+            this.worldGroup.add(fallbackWall);
+            this.wallAnchors.push({ x, y, wx, wz, fallbackGroup: fallbackWall });
           } else if (tile.kind === 'goal') {
             this.goalPositions.push({ x, y });
             this.buildGoalShrine(wx, wz);
@@ -657,6 +716,18 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     // Apply initial snapshot instantaneously first so rigs are positioned
     this.applySnapshot(initialSnapshot, 0);
+
+    // Populate 3D GLTF world tiles, walls, cliff skirt, bridges, boulders & surrounding islets
+    const loadGen = ++this.levelLoadGen;
+    if (worldAssets.ready) {
+      this.populateWorldModels(level, initialSnapshot);
+    } else {
+      void worldAssets.preloadAll().then(() => {
+        if (!this.disposed && this.levelLoadGen === loadGen && this.currentLevel === level) {
+          this.populateWorldModels(level, initialSnapshot);
+        }
+      });
+    }
 
     // Consistent cozy zoom + smart intro focus (Goal Shrine peek on larger islands)
     const px = this.gridToWorldX(initialSnapshot.player.x);
@@ -891,6 +962,12 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.playerRig = null;
     this.twinRig = null;
     this.blockVisuals = [];
+    this.worldModelsPopulated = false;
+    this.wallAnchors = [];
+    this.bridgeDeckHolders = [];
+    this.blockCoreHolders = [];
+    this.cloudVisuals = [];
+    this.floatingFlora = [];
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(geo: T): T {
@@ -1236,13 +1313,15 @@ export class DioramaRenderer implements IDioramaRenderer {
     );
 
     const plankGeo = this.trackGeo(new RoundedBoxGeometry(0.78, 0.08, 0.18, 1, 0.02));
+    const fallbackPlanks = new THREE.Group();
     for (let i = 0; i < 4; i++) {
       const plank = new THREE.Mesh(plankGeo, plankMat);
       plank.position.set(0, 0, -0.34 + i * 0.226);
       plank.castShadow = true;
       plank.receiveShadow = true;
-      group.add(plank);
+      fallbackPlanks.add(plank);
     }
+    group.add(fallbackPlanks);
 
     const railGeo = this.trackGeo(new RoundedBoxGeometry(0.1, 0.13, 0.94, 1, 0.025));
     const leftRail = new THREE.Mesh(railGeo, railMat);
@@ -1256,7 +1335,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     group.add(rightRail);
 
     this.worldGroup.add(group);
-    this.bridgeTiles.push({
+    const bridgeVisual: BridgeTileVisual = {
       channel,
       group,
       materials: [plankMat, railMat],
@@ -1264,7 +1343,9 @@ export class DioramaRenderer implements IDioramaRenderer {
       targetY: -0.04,
       currentOpacity: 1,
       targetOpacity: 1,
-    });
+    };
+    this.bridgeTiles.push(bridgeVisual);
+    this.bridgeDeckHolders.push({ bridge: bridgeVisual, fallbackPlanks });
   }
 
   private buildBouncePad(x: number, y: number, wx: number, wz: number): void {
@@ -1502,7 +1583,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     group.add(trim);
 
     this.worldGroup.add(group);
-    this.blockVisuals.push({
+    const blockVis: BlockVisual = {
       group,
       fromX: wx,
       fromZ: wz,
@@ -1510,7 +1591,598 @@ export class DioramaRenderer implements IDioramaRenderer {
       targetZ: wz,
       currentX: wx,
       currentZ: wz,
+    };
+    this.blockVisuals.push(blockVis);
+    this.blockCoreHolders.push({ block: blockVis, fallbackMesh: cube });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3D GLTF World Upgrade: Tiles, Ruins, Cliff Skirt, Lagoon Flora & Archipelago
+  // ---------------------------------------------------------------------------
+
+  private populateWorldModels(level: LevelDef, initialSnapshot: SimulationSnapshot): void {
+    if (this.worldModelsPopulated || !worldAssets.ready) return;
+    this.worldModelsPopulated = true;
+
+    const palette = BIOME_PALETTES[level.biome];
+    const seed = hashLevelSeed(level.id);
+    const rng = makeSeededRng(seed);
+
+    const scenery = new THREE.Group();
+    this.worldGroup.add(scenery);
+
+    // Collect occupied puzzle coordinates (solid tiles + bridges) for safe moat checks
+    const solidCoords: { wx: number; wz: number }[] = [];
+    const isWaterAt = (gx: number, gy: number): boolean => {
+      if (gx < 0 || gy < 0 || gx >= level.width || gy >= level.height) return true;
+      const t = level.grid[gy][gx];
+      return t.kind === 'water' && t.bridgeChannel === undefined;
+    };
+
+    const lanternGlowGeo = this.trackGeo(new THREE.SphereGeometry(0.048, 8, 8));
+    const lanternGlowMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3b0,
+        emissive: 0xffaa00,
+        emissiveIntensity: 1.15,
+        roughness: 0.2,
+      })
+    );
+
+    const crystalShardGeo = this.trackGeo(new THREE.OctahedronGeometry(0.12, 0));
+    const crystalShardMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd8b4fe,
+        emissive: 0x9333ea,
+        emissiveIntensity: 0.65,
+        roughness: 0.18,
+        metalness: 0.25,
+      })
+    );
+
+    // 1. Upgrade walkable stone pavers, under-island 3D cliff skirt & outer-corner micro-flora
+    const paverOverlaySample = worldAssets.instantiate('road', {
+      tintColor: palette.paver,
+      tintStrength: 0.56,
     });
+    if (paverOverlaySample) {
+      for (const m of paverOverlaySample.materials) this.trackMat(m);
+    }
+
+    for (let y = 0; y < level.height; y++) {
+      for (let x = 0; x < level.width; x++) {
+        const tile = level.grid[y][x];
+        const wx = this.gridToWorldX(x);
+        const wz = this.gridToWorldZ(y);
+
+        if (tile.kind !== 'water' || tile.bridgeChannel !== undefined) {
+          solidCoords.push({ wx, wz });
+        }
+        if (tile.kind === 'water' || tile.bridgeChannel !== undefined) continue;
+
+        const nW = isWaterAt(x, y - 1);
+        const eW = isWaterAt(x + 1, y);
+        const sW = isWaterAt(x, y + 1);
+        const wW = isWaterAt(x - 1, y);
+        const isCoast = nW || eW || sW || wW;
+
+        // Beveled 3D stone tile inlay on standard solid tiles (keeps top below runes/switches/portals)
+        if (tile.kind !== 'slide' && tile.kind !== 'crumble' && paverOverlaySample) {
+          const tileClone = paverOverlaySample.group.clone(true);
+          tileClone.position.set(wx, -0.011, wz);
+          tileClone.scale.set(0.9, 0.55, 0.9);
+          tileClone.rotation.y = ((x * 3 + y * 5) % 4) * (Math.PI / 2);
+          scenery.add(tileClone);
+        }
+
+        // Under-island 3D rocky cliff formations along coastal edges
+        if (isCoast && tile.kind !== 'crumble') {
+          const coastDirs: { dx: number; dz: number; rot: number }[] = [];
+          if (nW) coastDirs.push({ dx: 0, dz: -0.26, rot: 0 });
+          if (sW) coastDirs.push({ dx: 0, dz: 0.26, rot: Math.PI });
+          if (eW) coastDirs.push({ dx: 0.26, dz: 0, rot: -Math.PI / 2 });
+          if (wW) coastDirs.push({ dx: -0.26, dz: 0, rot: Math.PI / 2 });
+
+          for (const cd of coastDirs) {
+            if (rng() > 0.72) continue;
+            const rockKeys: WorldModelKey[] = ['rockWide', 'rockLarge', 'rockSmall'];
+            const rKey = rockKeys[Math.floor(rng() * rockKeys.length)];
+            const rockInst = worldAssets.instantiate(rKey, {
+              tintColor: palette.cliff,
+              tintStrength: 0.42,
+            });
+            if (rockInst) {
+              for (const m of rockInst.materials) this.trackMat(m);
+              const s = 0.44 + rng() * 0.16;
+              rockInst.group.scale.set(s, s * 0.62, s);
+              rockInst.group.position.set(
+                wx + cd.dx + (rng() - 0.5) * 0.18,
+                -0.74 - rng() * 0.1,
+                wz + cd.dz + (rng() - 0.5) * 0.18
+              );
+              rockInst.group.rotation.y = cd.rot + (rng() - 0.5) * 0.6;
+              scenery.add(rockInst.group);
+            }
+          }
+        }
+
+        // Tiny non-blocking outer-corner rim flora/pebbles on plain floor tiles
+        const hasOverlay =
+          tile.kind !== 'floor' ||
+          tile.signal !== undefined ||
+          initialSnapshot.tileStates[y]?.[x]?.signal !== undefined ||
+          tile.switchChannel !== undefined ||
+          tile.portalId !== undefined ||
+          (level.bonusItem && level.bonusItem.x === x && level.bonusItem.y === y) ||
+          (initialSnapshot.player.x === x && initialSnapshot.player.y === y) ||
+          (initialSnapshot.twin && initialSnapshot.twin.x === x && initialSnapshot.twin.y === y);
+
+        if (!hasOverlay) {
+          const outerCorners: { cx: number; cz: number }[] = [];
+          if (nW && wW) outerCorners.push({ cx: -0.37, cz: -0.37 });
+          if (nW && eW) outerCorners.push({ cx: 0.37, cz: -0.37 });
+          if (sW && wW) outerCorners.push({ cx: -0.37, cz: 0.37 });
+          if (sW && eW) outerCorners.push({ cx: 0.37, cz: 0.37 });
+
+          for (const oc of outerCorners) {
+            if (rng() > 0.58) continue;
+            const rimChoices: { key: WorldModelKey; scale: number }[] =
+              level.biome === 'crystal'
+                ? [{ key: 'rockSingleA', scale: 0.42 }, { key: 'rockSingleB', scale: 0.34 }]
+                : level.biome === 'autumn'
+                  ? [
+                      { key: 'flower3Clump', scale: 0.22 },
+                      { key: 'rockSingleA', scale: 0.4 },
+                      { key: 'grassSmall', scale: 0.25 },
+                    ]
+                  : [
+                      { key: 'grassSmall', scale: 0.28 },
+                      { key: 'flower1Clump', scale: 0.22 },
+                      { key: 'rockSingleA', scale: 0.38 },
+                    ];
+            const pick = rimChoices[Math.floor(rng() * rimChoices.length)];
+            const rimInst = worldAssets.instantiate(pick.key);
+            if (rimInst) {
+              rimInst.group.scale.setScalar(pick.scale * (0.88 + rng() * 0.24));
+              rimInst.group.position.set(wx + oc.cx, 0.002, wz + oc.cz);
+              rimInst.group.rotation.y = rng() * Math.PI * 2;
+              scenery.add(rimInst.group);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Upgrade '#' obstacle walls with 3D medieval stone blocks & biome crowns
+    for (const anchor of this.wallAnchors) {
+      const wallBase = worldAssets.instantiate('wallBlockHalf', {
+        tintColor: palette.cliff,
+        tintStrength: 0.18,
+      });
+      if (!wallBase) continue;
+      for (const m of wallBase.materials) this.trackMat(m);
+
+      anchor.fallbackGroup.visible = false;
+      const wallGroup = new THREE.Group();
+      wallGroup.position.set(anchor.wx, 0, anchor.wz);
+
+      wallBase.group.scale.set(0.8, 0.66, 0.8);
+      wallBase.group.rotation.y = ((anchor.x + anchor.y) % 4) * (Math.PI / 2);
+      wallGroup.add(wallBase.group);
+
+      const variant = (anchor.x * 7 + anchor.y * 13) % 3;
+      if (level.biome === 'meadow' || level.biome === 'lagoon') {
+        if (variant === 0) {
+          const hedge = worldAssets.instantiate('hedge');
+          if (hedge) {
+            hedge.group.scale.set(0.68, 0.52, 0.66);
+            hedge.group.position.y = 0.32;
+            hedge.group.rotation.y = (anchor.x % 2) * (Math.PI / 2);
+            wallGroup.add(hedge.group);
+          }
+        } else if (variant === 1) {
+          const rock = worldAssets.instantiate('rockSingleC');
+          const flw = worldAssets.instantiate('flower1Clump');
+          if (rock) {
+            rock.group.scale.setScalar(0.82);
+            rock.group.position.set(-0.08, 0.32, 0.04);
+            wallGroup.add(rock.group);
+          }
+          if (flw) {
+            flw.group.scale.setScalar(0.28);
+            flw.group.position.set(0.14, 0.32, -0.08);
+            wallGroup.add(flw.group);
+          }
+        } else {
+          const grass = worldAssets.instantiate('grassSmall');
+          const rock = worldAssets.instantiate('rockSingleB');
+          if (grass) {
+            grass.group.scale.setScalar(0.36);
+            grass.group.position.set(0.06, 0.32, 0.05);
+            wallGroup.add(grass.group);
+          }
+          if (rock) {
+            rock.group.scale.setScalar(0.78);
+            rock.group.position.set(-0.12, 0.32, -0.08);
+            wallGroup.add(rock.group);
+          }
+        }
+      } else if (level.biome === 'autumn') {
+        const rock = worldAssets.instantiate(variant === 0 ? 'rockSingleE' : 'rockSingleC');
+        if (rock) {
+          rock.group.scale.setScalar(0.78);
+          rock.group.position.set(-0.04, 0.32, 0.02);
+          rock.group.rotation.y = variant * 1.4;
+          wallGroup.add(rock.group);
+        }
+        const flw = worldAssets.instantiate('flower3Clump');
+        if (flw) {
+          flw.group.scale.setScalar(0.26);
+          flw.group.position.set(0.14, 0.32, -0.1);
+          wallGroup.add(flw.group);
+        }
+      } else {
+        const rock = worldAssets.instantiate('rockSingleD');
+        if (rock) {
+          rock.group.scale.setScalar(0.84);
+          rock.group.position.set(-0.06, 0.32, 0.04);
+          wallGroup.add(rock.group);
+        }
+        const shard = new THREE.Mesh(crystalShardGeo, crystalShardMat);
+        shard.scale.set(0.7, 1.35, 0.7);
+        shard.position.set(0.12, 0.42, -0.08);
+        shard.rotation.set(0.2, variant, -0.22);
+        shard.castShadow = true;
+        wallGroup.add(shard);
+      }
+
+      scenery.add(wallGroup);
+    }
+
+    // 3. Upgrade retractable drawbridges with 3D sculpted wooden plank decks
+    for (const holder of this.bridgeDeckHolders) {
+      const plankDeck = worldAssets.instantiate('planks', { cloneMaterials: true });
+      if (!plankDeck) continue;
+      holder.fallbackPlanks.visible = false;
+      plankDeck.group.scale.set(0.78, 1.35, 0.94);
+      plankDeck.group.position.set(0, -0.04, 0);
+      holder.bridge.group.add(plankDeck.group);
+
+      const isTransparent = holder.bridge.currentOpacity < 0.99;
+      for (const m of plankDeck.materials) {
+        this.trackMat(m);
+        m.transparent = isTransparent;
+        m.opacity = holder.bridge.currentOpacity;
+        holder.bridge.materials.push(m);
+      }
+    }
+
+    // 4. Upgrade pushable movable blocks with 3D carved stone relics
+    for (const holder of this.blockCoreHolders) {
+      const plinth = worldAssets.instantiate('wallBlockHalf', {
+        tintColor: 0x64748b,
+        tintStrength: 0.35,
+      });
+      const carvedTop = worldAssets.instantiate('resourceStone');
+      if (!plinth) continue;
+      for (const m of plinth.materials) this.trackMat(m);
+
+      holder.fallbackMesh.visible = false;
+      plinth.group.scale.set(0.68, 0.96, 0.68);
+      plinth.group.position.set(0, -0.275, 0);
+      holder.block.group.add(plinth.group);
+
+      if (carvedTop) {
+        carvedTop.group.scale.set(1.3, 0.32, 1.3);
+        carvedTop.group.position.set(0, 0.18, 0);
+        holder.block.group.add(carvedTop.group);
+      }
+    }
+
+    // 5. Frame Goal Treasure Shrines with carved runic pillars & warm lanterns on water-facing corners
+    for (const gp of this.goalPositions) {
+      const gwx = this.gridToWorldX(gp.x);
+      const gwz = this.gridToWorldZ(gp.y);
+      const nW = isWaterAt(gp.x, gp.y - 1);
+      const eW = isWaterAt(gp.x + 1, gp.y);
+      const sW = isWaterAt(gp.x, gp.y + 1);
+      const wW = isWaterAt(gp.x - 1, gp.y);
+
+      const shrineCorners: { cx: number; cz: number; useLantern: boolean }[] = [];
+      if (nW && wW) shrineCorners.push({ cx: -0.38, cz: -0.38, useLantern: true });
+      if (nW && eW) shrineCorners.push({ cx: 0.38, cz: -0.38, useLantern: false });
+      if (shrineCorners.length === 0) {
+        if (sW && wW) shrineCorners.push({ cx: -0.38, cz: 0.38, useLantern: false });
+        if (sW && eW) shrineCorners.push({ cx: 0.38, cz: 0.38, useLantern: true });
+      }
+
+      for (const sc of shrineCorners) {
+        if (sc.useLantern) {
+          const lant = worldAssets.instantiate('lantern');
+          if (lant) {
+            lant.group.scale.set(0.42, 0.38, 0.42);
+            lant.group.position.set(gwx + sc.cx, 0.01, gwz + sc.cz);
+            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+            orb.position.set(gwx + sc.cx, 0.47, gwz + sc.cz);
+            scenery.add(lant.group);
+            scenery.add(orb);
+          }
+        } else {
+          const pil = worldAssets.instantiate('pillarStone');
+          if (pil) {
+            pil.group.scale.set(0.55, 0.48, 0.55);
+            pil.group.position.set(gwx + sc.cx, 0.01, gwz + sc.cz);
+            scenery.add(pil.group);
+          }
+        }
+      }
+    }
+
+    // Helper: check minimum distance from any playable/bridge tile center
+    const minDistToIsland = (wx: number, wz: number): number => {
+      let best = Infinity;
+      for (const c of solidCoords) {
+        const d = Math.hypot(wx - c.wx, wz - c.wz);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    // 6. Scatter floating lagoon lilypads, water reeds & small coastal reef rocks just off the foam
+    const floraCount = level.biome === 'lagoon' ? 16 : 11;
+    for (let i = 0; i < floraCount * 3 && this.floatingFlora.length < floraCount; i++) {
+      if (solidCoords.length === 0) break;
+      const anchor = solidCoords[Math.floor(rng() * solidCoords.length)];
+      const ang = rng() * Math.PI * 2;
+      const dist = 0.92 + rng() * 0.85;
+      const fx = anchor.wx + Math.cos(ang) * dist;
+      const fz = anchor.wz + Math.sin(ang) * dist;
+
+      if (minDistToIsland(fx, fz) < 0.86) continue;
+
+      const floraPool: WorldModelKey[] =
+        level.biome === 'crystal'
+          ? ['waterlilyA', 'rockSingleA', 'rockSingleC']
+          : ['waterlilyA', 'waterlilyB', 'waterplantA', 'waterplantB', 'rockSingleA'];
+      const fKey = floraPool[Math.floor(rng() * floraPool.length)];
+      const inst = worldAssets.instantiate(fKey);
+      if (!inst) continue;
+
+      const isRock = fKey.startsWith('rock');
+      const scale = isRock ? 0.65 + rng() * 0.45 : 1.35 + rng() * 0.65;
+      const baseY = isRock ? -0.22 : -0.172;
+      inst.group.scale.setScalar(scale);
+      inst.group.position.set(fx, baseY, fz);
+      inst.group.rotation.y = rng() * Math.PI * 2;
+      scenery.add(inst.group);
+
+      if (!isRock) {
+        this.floatingFlora.push({
+          group: inst.group,
+          baseY,
+          phase: rng() * Math.PI * 2,
+        });
+      }
+    }
+
+    // 7. Build surrounding Biome Scenery Archipelago (safe >= 2.75u turquoise water moat!)
+    const islandRadius = Math.max(level.width, level.height) * 0.5;
+    const isletCount = 6;
+    const baseAngleOffset = rng() * Math.PI * 2;
+
+    for (let i = 0; i < isletCount; i++) {
+      const ang = baseAngleOffset + (i / isletCount) * Math.PI * 2 + (rng() - 0.5) * 0.36;
+      let dist = islandRadius + 2.95 + rng() * 1.65;
+      let ix = Math.cos(ang) * dist;
+      let iz = Math.sin(ang) * dist;
+
+      // Push outward if needed to guarantee crisp moat separation from every puzzle tile
+      let safety = 0;
+      while (minDistToIsland(ix, iz) < 2.75 && safety < 5) {
+        dist += 0.65;
+        ix = Math.cos(ang) * dist;
+        iz = Math.sin(ang) * dist;
+        safety++;
+      }
+
+      this.buildBiomeOutcropIslet(
+        scenery,
+        level.biome,
+        ix,
+        iz,
+        i,
+        rng,
+        lanternGlowGeo,
+        lanternGlowMat,
+        crystalShardGeo,
+        crystalShardMat
+      );
+    }
+
+    // 8. Drifting fluffy 3D low-poly sky clouds around outer horizon
+    const cloudCount = 5;
+    for (let i = 0; i < cloudCount; i++) {
+      const cKey: WorldModelKey = i % 2 === 0 ? 'cloudBig' : 'cloudSmall';
+      const cloudInst = worldAssets.instantiate(cKey, {
+        castShadow: false,
+        receiveShadow: false,
+      });
+      if (!cloudInst) continue;
+
+      const cScale = 0.48 + rng() * 0.24;
+      cloudInst.group.scale.setScalar(cScale);
+      const baseAngle = (i / cloudCount) * Math.PI * 2 + rng() * 0.5;
+      const radius = islandRadius + 6.4 + rng() * 2.4;
+      const baseY = -0.95 + rng() * 1.35;
+      cloudInst.group.rotation.y = rng() * Math.PI * 2;
+      cloudInst.group.position.set(
+        Math.cos(baseAngle) * radius,
+        baseY,
+        Math.sin(baseAngle) * radius * 0.88
+      );
+      scenery.add(cloudInst.group);
+
+      this.cloudVisuals.push({
+        group: cloudInst.group,
+        baseAngle,
+        radius,
+        speed: 0.018 + rng() * 0.014,
+        baseY,
+        phase: rng() * Math.PI * 2,
+      });
+    }
+  }
+
+  private buildBiomeOutcropIslet(
+    parent: THREE.Group,
+    biome: BiomeTheme,
+    ix: number,
+    iz: number,
+    index: number,
+    rng: () => number,
+    lanternGlowGeo: THREE.BufferGeometry,
+    lanternGlowMat: THREE.Material,
+    crystalShardGeo: THREE.BufferGeometry,
+    crystalShardMat: THREE.Material
+  ): void {
+    const islet = new THREE.Group();
+    islet.position.set(ix, -0.21, iz);
+    parent.add(islet);
+
+    const addProp = (
+      key: WorldModelKey,
+      px: number,
+      py: number,
+      pz: number,
+      scale: number,
+      rotY = rng() * Math.PI * 2
+    ): THREE.Group | null => {
+      const inst = worldAssets.instantiate(key);
+      if (!inst) return null;
+      inst.group.scale.setScalar(scale);
+      inst.group.position.set(px, py, pz);
+      inst.group.rotation.y = rotY;
+      islet.add(inst.group);
+      return inst.group;
+    };
+
+    // Subtle foam halo ring around each background islet
+    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.88, 1.04, 18));
+    ringGeo.rotateX(-Math.PI / 2);
+    const foamHalo = new THREE.Mesh(ringGeo, this.foamMat);
+    foamHalo.position.y = 0.055;
+    const haloScale = 0.92 + rng() * 0.35;
+    foamHalo.scale.set(haloScale, 1, haloScale);
+    islet.add(foamHalo);
+
+    if (biome === 'meadow') {
+      const bases: WorldModelKey[] = [
+        'hillsATrees',
+        'hillsBTrees',
+        'mountainAGrassTrees',
+        'hillSingleA',
+        'hillSingleB',
+      ];
+      const baseKey = bases[index % bases.length];
+      const baseScale = baseKey.startsWith('hillSingle') ? 1.35 : 0.95 + rng() * 0.2;
+      addProp(baseKey, 0, -0.06, 0, baseScale);
+
+      if (baseKey.startsWith('hillSingle')) {
+        if (index % 3 === 0) {
+          addProp('towerBlue', 0, 0.28, 0, 0.56, Math.atan2(-ix, -iz));
+          addProp('barrel', 0.36, 0.26, 0.22, 0.85);
+        } else if (index % 3 === 1) {
+          addProp('wellBlue', -0.06, 0.28, 0.04, 0.72);
+          addProp('bushSmallFlowers', 0.36, 0.25, -0.18, 0.26);
+        } else {
+          addProp('windmillBlue', 0, 0.3, 0, 0.68, Math.atan2(-ix, -iz));
+          addProp('flower1Clump', 0.38, 0.26, 0.22, 0.42);
+        }
+      } else {
+        addProp('flower1Clump', 0.48, 0.08, 0.35, 0.42);
+        addProp('rockSingleC', -0.62, 0.02, 0.44, 0.95);
+      }
+    } else if (biome === 'lagoon') {
+      const bases: WorldModelKey[] = [
+        'mountainBGrass',
+        'hillSingleA',
+        'hillsATrees',
+        'hillSingleB',
+      ];
+      const baseKey = bases[index % bases.length];
+      const baseScale = baseKey.startsWith('hillSingle') ? 1.38 : 0.92 + rng() * 0.18;
+      addProp(baseKey, 0, -0.05, 0, baseScale);
+
+      if (baseKey.startsWith('hillSingle')) {
+        if (index % 2 === 0) {
+          addProp('wallDoorwayRound', 0, 0.28, 0, 0.68, Math.atan2(-ix, -iz));
+          const lant = addProp('lantern', 0.36, 0.28, 0.2, 0.42);
+          if (lant) {
+            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+            orb.position.set(0.36, 0.76, 0.2);
+            islet.add(orb);
+          }
+        } else {
+          addProp('fountainRound', 0, 0.28, 0, 0.46);
+          addProp('bushSmallFlowers', -0.4, 0.26, 0.24, 0.26);
+        }
+      }
+      addProp('waterlilyB', 0.95, 0.045, 0.32, 1.5);
+      addProp('waterplantA', -0.88, 0.04, -0.35, 1.45);
+    } else if (biome === 'autumn') {
+      const bases: WorldModelKey[] = ['hillSingleA', 'mountainC', 'hillSingleB', 'rockWide'];
+      const baseKey = bases[index % bases.length];
+      const baseScale = baseKey === 'mountainC' ? 0.88 : 1.32;
+      addProp(baseKey, 0, -0.06, 0, baseScale);
+
+      if (baseKey !== 'mountainC') {
+        addProp('mapleTree', -0.1, 0.24, -0.05, 0.28 + rng() * 0.08);
+        if (index % 2 === 0) {
+          addProp('wallBroken', 0.32, 0.24, 0.18, 0.56);
+          addProp('barrel', -0.34, 0.24, 0.24, 0.85);
+        } else {
+          const lant = addProp('lantern', 0.34, 0.24, 0.16, 0.44);
+          if (lant) {
+            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+            orb.position.set(0.34, 0.74, 0.16);
+            islet.add(orb);
+          }
+          addProp('flower3Clump', -0.28, 0.24, 0.28, 0.42);
+        }
+      } else {
+        addProp('mapleTree', 0.12, 0.75, 0.05, 0.24);
+      }
+    } else {
+      // Crystal Ruins biome
+      const bases: WorldModelKey[] = ['mountainC', 'rockLarge', 'rockWide'];
+      const baseKey = bases[index % bases.length];
+      const baseScale = baseKey === 'mountainC' ? 0.86 : 1.12;
+      addProp(baseKey, 0, -0.08, 0, baseScale);
+
+      if (index % 3 === 0) {
+        addProp('wallDoorwayRound', 0, 0.35, 0, 0.72, Math.atan2(-ix, -iz));
+      } else if (index % 3 === 1) {
+        addProp('towerBaseBlue', 0, 0.26, 0, 0.58);
+      } else {
+        addProp('pillarStone', -0.24, 0.32, 0.08, 0.62);
+        addProp('pillarStone', 0.24, 0.32, -0.08, 0.48);
+      }
+
+      // Glowing crystal clusters emerging from the ruin islet
+      for (let c = 0; c < 2; c++) {
+        const crystal = new THREE.Mesh(crystalShardGeo, crystalShardMat);
+        const cs = 1.1 + rng() * 0.8;
+        crystal.scale.set(0.75 * cs, 1.8 * cs, 0.75 * cs);
+        crystal.position.set(
+          (c === 0 ? 0.46 : -0.44) + (rng() - 0.5) * 0.15,
+          0.36 + rng() * 0.16,
+          (rng() - 0.5) * 0.4
+        );
+        crystal.rotation.set((rng() - 0.5) * 0.4, rng() * Math.PI, (rng() - 0.5) * 0.4);
+        crystal.castShadow = true;
+        islet.add(crystal);
+      }
+    }
   }
 
   private replaceRigAppearance(unitRig: UnitRig): void {
@@ -1760,8 +2432,36 @@ export class DioramaRenderer implements IDioramaRenderer {
     rig.visual.position.set(0, idleBob, 0);
     rig.visual.rotation.set(tiltX, spinY, tiltZ);
 
-    // Subtle lively species animations (tail sway, head nod, ear twitch, blink)
+    // Subtle lively species animations (walking stride, celebration wave, tail sway, head nod, ear twitch, blink)
     const phase = rig.isTwin ? 1.4 : 0;
+    if (this.gameStatus === 'won' && rig.reachedGoal && t >= 1) {
+      const waveOsc = Math.sin(this.clockTime * 10 + phase) * 0.35;
+      rig.animal.leftArmGroup.rotation.set(0, 0, 1.9 + waveOsc);
+      rig.animal.rightArmGroup.rotation.set(0, 0, -1.9 + waveOsc);
+      rig.animal.leftLegGroup.rotation.set(0.25, 0, 0);
+      rig.animal.rightLegGroup.rotation.set(-0.25, 0, 0);
+    } else if (moveDist > 0.08 && t < 1) {
+      if (rig.leaped) {
+        const leapEnv = Math.sin(t * Math.PI);
+        rig.animal.leftArmGroup.rotation.set(-0.55 * leapEnv, 0, 0.85 * leapEnv);
+        rig.animal.rightArmGroup.rotation.set(-0.55 * leapEnv, 0, -0.85 * leapEnv);
+        rig.animal.leftLegGroup.rotation.set(-0.5 * leapEnv, 0, 0);
+        rig.animal.rightLegGroup.rotation.set(0.35 * leapEnv, 0, 0);
+      } else {
+        const stride = Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI);
+        rig.animal.leftLegGroup.rotation.set(stride * 0.65, 0, 0);
+        rig.animal.rightLegGroup.rotation.set(-stride * 0.65, 0, 0);
+        rig.animal.leftArmGroup.rotation.set(-stride * 0.55, 0, 0);
+        rig.animal.rightArmGroup.rotation.set(stride * 0.55, 0, 0);
+      }
+    } else {
+      const armIdle = Math.sin(this.clockTime * 3.0 + phase) * 0.05;
+      rig.animal.leftArmGroup.rotation.set(0, 0, armIdle);
+      rig.animal.rightArmGroup.rotation.set(0, 0, -armIdle);
+      rig.animal.leftLegGroup.rotation.set(0, 0, 0);
+      rig.animal.rightLegGroup.rotation.set(0, 0, 0);
+    }
+
     rig.animal.tailGroup.rotation.y = Math.sin(this.clockTime * 4.4 + phase) * 0.22;
     rig.animal.headGroup.rotation.z = Math.sin(this.clockTime * 2.1 + phase) * 0.035;
     const twitchCycle = (this.clockTime + phase) % 4.6;
@@ -1971,11 +2671,23 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.updateCameraTransform(false);
     }
 
-    // 2. Ambient shoreline foam gentle pulse
+    // 2. Ambient shoreline foam gentle pulse + floating lagoon flora & drifting sky clouds
     const foamPulse = 0.5 + 0.5 * Math.sin(this.clockTime * 2.6);
     this.foamMat.opacity = 0.72 + foamPulse * 0.22;
     const foamScaleXZ = 1 + (foamPulse - 0.5) * 0.008;
     this.foamGroup.scale.set(foamScaleXZ, 1, foamScaleXZ);
+
+    for (const flora of this.floatingFlora) {
+      flora.group.position.y = flora.baseY + Math.sin(this.clockTime * 2.1 + flora.phase) * 0.018;
+      flora.group.rotation.z = Math.sin(this.clockTime * 1.6 + flora.phase) * 0.03;
+    }
+
+    for (const cloud of this.cloudVisuals) {
+      const ang = cloud.baseAngle + this.clockTime * cloud.speed;
+      cloud.group.position.x = Math.cos(ang) * cloud.radius;
+      cloud.group.position.z = Math.sin(ang) * cloud.radius * 0.88;
+      cloud.group.position.y = cloud.baseY + Math.sin(this.clockTime * 0.8 + cloud.phase) * 0.14;
+    }
 
     // 3. Goal treasure chests gentle idle breath & celebratory bounce when reached
     for (let i = 0; i < this.goalCrystals.length; i++) {

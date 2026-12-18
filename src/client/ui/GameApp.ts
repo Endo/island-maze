@@ -57,138 +57,18 @@ function escapeHtml(text: string): string {
 }
 
 function renderSpeciesBadgeSvg(appearance: CharacterAppearance, size = 24): string {
-  const palettes = FUR_PALETTES[appearance.species];
-  const palette = palettes.find((p) => p.id === appearance.furPaletteId) ?? palettes[0];
-  const main = palette.main;
-  const accent = palette.accent;
-  const band =
-    appearance.headbandColor !== 'none'
-      ? `<path d="M8.2 12.2C11 10.6 21 10.6 23.8 12.2L23.2 14.3C20.5 13 11.5 13 8.8 14.3Z" fill="${escapeHtml(appearance.headbandColor)}"/>`
-      : '';
-
-  switch (appearance.species) {
-    case 'fox':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <path d="M5 7L12 12L16 11L20 12L27 7L26 18C26 23.5 21.5 27 16 27C10.5 27 6 23.5 6 18L5 7Z" fill="${main}"/>
-        <path d="M6 18C9 18 12.5 21.5 16 27C19.5 21.5 23 18 26 18C25 23 21 27 16 27C11 27 7 23 6 18Z" fill="${accent}"/>
-        ${band}
-        <circle cx="12" cy="17" r="1.7" fill="#163656"/>
-        <circle cx="20" cy="17" r="1.7" fill="#163656"/>
-        <circle cx="16" cy="22" r="2" fill="#163656"/>
-      </svg>`;
-    case 'cat':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <path d="M6.5 7L12 11.5C13.3 11 14.6 10.8 16 10.8C17.4 10.8 18.7 11 20 11.5L25.5 7L25.2 18C25.2 23.2 21.1 26.8 16 26.8C10.9 26.8 6.8 23.2 6.8 18L6.5 7Z" fill="${main}"/>
-        <ellipse cx="16" cy="21" rx="5.2" ry="3.8" fill="${accent}"/>
-        ${band}
-        <circle cx="12" cy="17.2" r="1.6" fill="#163656"/>
-        <circle cx="20" cy="17.2" r="1.6" fill="#163656"/>
-        <path d="M14.8 19.8L16 21.2L17.2 19.8H14.8Z" fill="#E56353"/>
-      </svg>`;
-    case 'capybara':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <circle cx="9.5" cy="11.5" r="3.1" fill="${accent}"/>
-        <circle cx="22.5" cy="11.5" r="3.1" fill="${accent}"/>
-        <rect x="6" y="10" width="20" height="16.5" rx="9" fill="${main}"/>
-        <ellipse cx="16" cy="21.2" rx="6.2" ry="4.2" fill="${accent}"/>
-        ${band}
-        <circle cx="11.8" cy="16.2" r="1.5" fill="#163656"/>
-        <circle cx="20.2" cy="16.2" r="1.5" fill="#163656"/>
-        <circle cx="14.2" cy="20.5" r="1.1" fill="#163656"/>
-        <circle cx="17.8" cy="20.5" r="1.1" fill="#163656"/>
-      </svg>`;
-  }
+  const src = `/images/heroes/${appearance.species}.jpg`;
+  return `<img class="hero-avatar-img" src="${src}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px" draggable="false" />`;
 }
 
-function renderSpeciesIconSvg(species: AnimalSpecies, size = 18): string {
-  const first = FUR_PALETTES[species][0];
-  return renderSpeciesBadgeSvg(
-    {
-      species,
-      furPaletteId: first.id,
-      headbandColor: 'none',
-      vestColor: VEST_COLORS[0].color,
-    },
-    size,
-  );
+function renderSpeciesIconSvg(species: AnimalSpecies, size = 20): string {
+  const src = `/images/heroes/${species}.jpg`;
+  return `<img class="hero-avatar-img" src="${src}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px" draggable="false" />`;
 }
 
 function renderCharacterBustSvg(appearance: CharacterAppearance): string {
-  const palettes = FUR_PALETTES[appearance.species];
-  const palette = palettes.find((p) => p.id === appearance.furPaletteId) ?? palettes[0];
-  const main = palette.main;
-  const accent = palette.accent;
-  const vest = escapeHtml(appearance.vestColor);
-  const bandColor = appearance.headbandColor !== 'none' ? escapeHtml(appearance.headbandColor) : null;
-
-  // 3/4 angled upper-torso + head bust facing right toward the speech bubble
-  const torso = `
-    <path d="M14 66 C15 51 25 46 35 46 C46 46 54 52 55 66 Z" fill="${vest}" stroke="#2B2933" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M30 46 L36 56 L42 46 Z" fill="${accent}"/>
-    <path d="M23 49 L23 66 M47 49 L47 66" stroke="rgba(0,0,0,0.16)" stroke-width="2"/>
-  `;
-
-  if (appearance.species === 'fox') {
-    const band = bandColor
-      ? `<path d="M14 20 L10 17 L13 24 Z" fill="${bandColor}"/>
-         <path d="M18 24 C25 20.5 42 20.5 48 24.5 L47 28 C41 24.8 25 24.8 18.5 27.8 Z" fill="${bandColor}"/>`
-      : '';
-    return `<svg class="bust-svg" viewBox="0 0 68 68" fill="none" aria-hidden="true">
-      ${torso}
-      <path d="M15 10 L26 19 L20 26 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
-      <path d="M17.5 13.5 L24 19.5 L20.5 23.5 Z" fill="${accent}"/>
-      <path d="M47 9 L38 18.5 L46 25 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
-      <ellipse cx="34" cy="31" rx="16.5" ry="14.5" fill="${main}" stroke="#2B2933" stroke-width="2"/>
-      <path d="M20 33 C25 32 30 37 36 45 C43 44 50 39 52 34 C54 33 55 31 52 29 C46 29 38 30 20 33 Z" fill="${accent}"/>
-      ${band}
-      <ellipse cx="31" cy="29.5" rx="2.2" ry="2.6" fill="#231F20"/>
-      <circle cx="31.7" cy="28.6" r="0.8" fill="#FFFFFF"/>
-      <ellipse cx="42.5" cy="29.2" rx="2.1" ry="2.5" fill="#231F20"/>
-      <circle cx="43.1" cy="28.4" r="0.8" fill="#FFFFFF"/>
-      <circle cx="52.2" cy="31.8" r="2.3" fill="#231F20"/>
-      <path d="M36 37.5 Q40 40.5 43.5 37.8" stroke="#231F20" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>`;
-  }
-
-  if (appearance.species === 'cat') {
-    const band = bandColor
-      ? `<path d="M14 21 L10 18 L13 25 Z" fill="${bandColor}"/>
-         <path d="M19 24.5 C26 21.2 41 21.2 47.5 24.8 L46.8 28.2 C40.5 25.2 26 25.2 19.5 28 Z" fill="${bandColor}"/>`
-      : '';
-    return `<svg class="bust-svg" viewBox="0 0 68 68" fill="none" aria-hidden="true">
-      ${torso}
-      <path d="M18 11 L28 19 L19 26 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
-      <path d="M46 11 L38 19 L47 26 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
-      <ellipse cx="34" cy="31.5" rx="15.5" ry="14" fill="${main}" stroke="#2B2933" stroke-width="2"/>
-      <ellipse cx="38" cy="36" rx="8.5" ry="5.8" fill="${accent}"/>
-      ${band}
-      <ellipse cx="30.5" cy="29.5" rx="2.2" ry="2.5" fill="#231F20"/>
-      <circle cx="31.2" cy="28.7" r="0.8" fill="#FFFFFF"/>
-      <ellipse cx="42" cy="29.5" rx="2.2" ry="2.5" fill="#231F20"/>
-      <circle cx="42.7" cy="28.7" r="0.8" fill="#FFFFFF"/>
-      <path d="M37.5 33.2 L40.5 33.2 L39 35.2 Z" fill="#E56353"/>
-      <path d="M36 37.2 Q39 39.5 42 37.2" stroke="#231F20" stroke-width="1.7" stroke-linecap="round"/>
-      <path d="M16 33 L23 34 M16 37 L23 36.5 M48 34 L54 33 M48 36.5 L54 37" stroke="#2B2933" stroke-width="1.4" stroke-linecap="round"/>
-    </svg>`;
-  }
-
-  // Capybara 3/4 bust
-  const band = bandColor
-    ? `<path d="M14 21 L10 18.5 L13 25 Z" fill="${bandColor}"/>
-       <path d="M17.5 23.5 C24 20.5 39 20.5 45 23.8 L44.4 27.2 C38.5 24.5 24 24.5 18 27 Z" fill="${bandColor}"/>`
-    : '';
-  return `<svg class="bust-svg" viewBox="0 0 68 68" fill="none" aria-hidden="true">
-    ${torso}
-    <circle cx="21" cy="18" r="4.2" fill="${accent}" stroke="#2B2933" stroke-width="1.7"/>
-    <circle cx="37" cy="17.5" r="3.9" fill="${accent}" stroke="#2B2933" stroke-width="1.7"/>
-    <rect x="17" y="18" width="35" height="25" rx="11.5" fill="${main}" stroke="#2B2933" stroke-width="2"/>
-    <rect x="36" y="24" width="18" height="17" rx="7.5" fill="${accent}" stroke="#2B2933" stroke-width="1.7"/>
-    ${band}
-    <path d="M27.5 27.5 Q30.2 25.8 32.8 27.5" stroke="#231F20" stroke-width="2.2" stroke-linecap="round"/>
-    <circle cx="44" cy="29.5" r="1.5" fill="#231F20"/>
-    <circle cx="49.5" cy="29.5" r="1.5" fill="#231F20"/>
-    <path d="M41.5 36.5 Q45.5 38.8 49 36.8" stroke="#231F20" stroke-width="1.7" stroke-linecap="round"/>
-  </svg>`;
+  const src = `/images/heroes/${appearance.species}.jpg`;
+  return `<img class="bust-portrait-img" src="${src}" alt="" draggable="false" />`;
 }
 
 function renderActionSvg(action: ActionKind, size = 22): string {
