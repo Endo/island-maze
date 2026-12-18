@@ -1842,9 +1842,8 @@ export class GameApp {
       .map((sp) => {
         const isActive = app.species === sp;
         return `
-          <button type="button" class="species-pill-btn glossy-3d ${isActive ? 'is-active' : ''}" data-action="pick-species" data-species="${sp}">
-            ${renderSpeciesIconSvg(sp, 18)}
-            <span>${escapeHtml(t.species[sp])}</span>
+          <button type="button" class="species-pill-btn glossy-3d ${isActive ? 'is-active' : ''}" data-action="pick-species" data-species="${sp}" aria-label="${escapeHtml(t.species[sp])}" title="${escapeHtml(t.species[sp])}">
+            ${renderSpeciesIconSvg(sp, 36)}
           </button>
         `;
       })

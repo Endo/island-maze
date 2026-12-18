@@ -149,6 +149,12 @@ interface FloatingFloraVisual {
   phase: number;
 }
 
+interface GoalGlowVisual {
+  auraSprite: THREE.Sprite;
+  beamMesh: THREE.Mesh;
+  motes: { mesh: THREE.Mesh; angle: number; radius: number; speed: number; offset: number }[];
+}
+
 interface WallSlotAnchor {
   x: number;
   y: number;
@@ -346,6 +352,8 @@ export class DioramaRenderer implements IDioramaRenderer {
   private blockCoreHolders: { block: BlockVisual; fallbackMesh: THREE.Mesh }[] = [];
   private cloudVisuals: CloudVisual[] = [];
   private floatingFlora: FloatingFloraVisual[] = [];
+  private goalGlowVisuals: GoalGlowVisual[] = [];
+  private treasureGlowTex: THREE.CanvasTexture | null = null;
 
   // Animation state
   private transitionElapsed = 1;
@@ -919,6 +927,10 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.cliffMat.dispose();
     this.accentMat.dispose();
     this.foamMat.dispose();
+    if (this.treasureGlowTex) {
+      this.treasureGlowTex.dispose();
+      this.treasureGlowTex = null;
+    }
 
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
@@ -968,6 +980,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.blockCoreHolders = [];
     this.cloudVisuals = [];
     this.floatingFlora = [];
+    this.goalGlowVisuals = [];
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(geo: T): T {
@@ -1156,6 +1169,78 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     // Slight jaunty angle so 3/4 view shows both front lock & side thickness clearly
     chestGroup.rotation.y = -0.22;
+
+    // Live emanating white magical treasure glow (soft additive halo + upward shimmer beam + rising sparkles!)
+    if (!this.treasureGlowTex && typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+        grad.addColorStop(0.28, 'rgba(255, 254, 240, 0.62)');
+        grad.addColorStop(0.62, 'rgba(255, 250, 224, 0.2)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+      }
+      this.treasureGlowTex = new THREE.CanvasTexture(c);
+    }
+
+    const auraMat = this.trackMat(
+      new THREE.SpriteMaterial({
+        map: this.treasureGlowTex ?? undefined,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const auraSprite = new THREE.Sprite(auraMat);
+    auraSprite.position.set(0, 0.34, 0);
+    auraSprite.scale.set(1.18, 1.18, 1);
+    chestGroup.add(auraSprite);
+
+    const beamGeo = this.trackGeo(new THREE.CylinderGeometry(0.42, 0.2, 0.72, 16, 1, true));
+    const beamMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.2,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    beamMesh.position.set(0, 0.48, 0);
+    chestGroup.add(beamMesh);
+
+    const moteGeo = this.trackGeo(new THREE.OctahedronGeometry(0.036, 0));
+    const moteMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const motes: GoalGlowVisual['motes'] = [];
+    for (let m = 0; m < 4; m++) {
+      const mote = new THREE.Mesh(moteGeo, moteMat);
+      chestGroup.add(mote);
+      motes.push({
+        mesh: mote,
+        angle: (m / 4) * Math.PI * 2,
+        radius: 0.18 + (m % 2) * 0.08,
+        speed: 0.7 + m * 0.14,
+        offset: m * 0.25,
+      });
+    }
+    this.goalGlowVisuals.push({ auraSprite, beamMesh, motes });
 
     this.worldGroup.add(chestGroup);
     this.goalCrystals.push(chestGroup);
@@ -2940,6 +3025,32 @@ export class DioramaRenderer implements IDioramaRenderer {
       chest.position.y += (targetY - chest.position.y) * (1 - Math.exp(-dt * 10));
       const pulse = 1 + Math.sin(this.clockTime * 2.6 + i) * 0.025;
       chest.scale.set(pulse, 1 / pulse, pulse);
+
+      const glow = this.goalGlowVisuals[i];
+      if (glow) {
+        const gPulse = 0.5 + 0.5 * Math.sin(this.clockTime * 3.1 + i * 1.1);
+        const auraScale = 1.08 + gPulse * 0.26;
+        glow.auraSprite.scale.set(auraScale, auraScale, 1);
+        (glow.auraSprite.material as THREE.SpriteMaterial).opacity = 0.62 + gPulse * 0.3;
+
+        const beamMat = glow.beamMesh.material as THREE.MeshBasicMaterial;
+        beamMat.opacity = 0.13 + gPulse * 0.12;
+        glow.beamMesh.scale.set(0.95 + gPulse * 0.12, 0.92 + gPulse * 0.16, 0.95 + gPulse * 0.12);
+
+        for (const mote of glow.motes) {
+          const cycle = (this.clockTime * 0.55 + mote.offset) % 1;
+          const ang = mote.angle + this.clockTime * mote.speed;
+          const r = mote.radius * (0.85 + cycle * 0.35);
+          mote.mesh.position.set(
+            Math.cos(ang) * r,
+            0.22 + cycle * 0.62,
+            Math.sin(ang) * r
+          );
+          const s = Math.sin(cycle * Math.PI) * 1.15;
+          mote.mesh.scale.setScalar(Math.max(0.01, s));
+          mote.mesh.rotation.y = this.clockTime * 3.2;
+        }
+      }
     }
 
     // 4. Portal ring fragments orbit
