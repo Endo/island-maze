@@ -57,13 +57,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   meadow: {
     sky: 0xc2f0ff,
     fog: 0xc2f0ff,
-    waterDeep: 0x0f4c8c,
-    waterMid: 0x1b74bf,
-    waterCrest: 0x4daae8,
+    waterDeep: 0x0c4f69,
+    waterMid: 0x1b7e96,
+    waterCrest: 0x4bb3c7,
     paver: 0xf4e3c1,
     cliff: 0xc99c6b,
     accent: 0x6bcb77,
-    foam: 0xebf7ff,
+    foam: 0xedf8fc,
     sunColor: 0xfff5d6,
     hemiSky: 0xebfbff,
     hemiGround: 0x8ad892,
@@ -71,13 +71,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   lagoon: {
     sky: 0xc9f8f4,
     fog: 0xc9f8f4,
-    waterDeep: 0x0e5791,
-    waterMid: 0x1982c2,
-    waterCrest: 0x4ec0e8,
+    waterDeep: 0x0b586e,
+    waterMid: 0x1c8c9e,
+    waterCrest: 0x50c2cf,
     paver: 0xf7ede2,
     cliff: 0xd4a48e,
     accent: 0x80ed99,
-    foam: 0xecfbff,
+    foam: 0xeefcff,
     sunColor: 0xfff7e6,
     hemiSky: 0xeafffc,
     hemiGround: 0x97e6b2,
@@ -85,13 +85,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   autumn: {
     sky: 0xd8f1ff,
     fog: 0xd8f1ff,
-    waterDeep: 0x12447a,
-    waterMid: 0x2268ab,
-    waterCrest: 0x549ed9,
+    waterDeep: 0x134a66,
+    waterMid: 0x257491,
+    waterCrest: 0x5aa6bf,
     paver: 0xf6d8ae,
     cliff: 0xc27b4f,
     accent: 0xff9f1c,
-    foam: 0xebf5ff,
+    foam: 0xedf6fc,
     sunColor: 0xffefd2,
     hemiSky: 0xfff4de,
     hemiGround: 0xe6a876,
@@ -99,13 +99,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   crystal: {
     sky: 0xdfe8ff,
     fog: 0xdfe8ff,
-    waterDeep: 0x153982,
-    waterMid: 0x295db8,
-    waterCrest: 0x6196f0,
+    waterDeep: 0x174470,
+    waterMid: 0x2b6b9e,
+    waterCrest: 0x5e9fd1,
     paver: 0xeef2ff,
     cliff: 0x9ba5d9,
     accent: 0xc77dff,
-    foam: 0xf0f5ff,
+    foam: 0xf0f6ff,
     sunColor: 0xf8f3ff,
     hemiSky: 0xf2f5ff,
     hemiGround: 0xb7c2ff,
@@ -306,6 +306,7 @@ export class DioramaRenderer implements IDioramaRenderer {
   private sunLight: THREE.DirectionalLight;
   private waterMesh: THREE.Mesh;
   private waterMat: THREE.ShaderMaterial;
+  private waterNormalTex: THREE.DataTexture;
   private waterSwirlTex: THREE.CanvasTexture | null = null;
 
   private worldGroup: THREE.Group;
@@ -442,11 +443,12 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Portal swirl texture + optimized single-draw-call flowing ocean shader
+    // Portal swirl texture + seamless 256x256 wave normal map + lit 4-layer ocean shader
     this.waterSwirlTex = this.createWaterSwirlTexture(true);
+    this.waterNormalTex = this.createWaterNormalTexture();
 
     // Biome-linked materials
-    this.waterMat = this.createOceanMaterial(palette);
+    this.waterMat = this.createOceanMaterial(palette, this.waterNormalTex);
     this.paverMat = new THREE.MeshStandardMaterial({
       color: palette.paver,
       roughness: 0.78,
@@ -561,6 +563,8 @@ export class DioramaRenderer implements IDioramaRenderer {
     (this.waterMat.uniforms.uDeepColor.value as THREE.Color).setHex(p.waterDeep);
     (this.waterMat.uniforms.uMidColor.value as THREE.Color).setHex(p.waterMid);
     (this.waterMat.uniforms.uCrestColor.value as THREE.Color).setHex(p.waterCrest);
+    (this.waterMat.uniforms.uSkyColor.value as THREE.Color).setHex(p.sky);
+    (this.waterMat.uniforms.uSunColor.value as THREE.Color).setHex(p.sunColor);
     (this.waterMat.uniforms.uFoamColor.value as THREE.Color).setHex(p.foam);
     this.paverMat.color.setHex(p.paver);
     for (const pm of this.paverVariantMats) {
@@ -960,6 +964,7 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     this.waterMesh.geometry.dispose();
     this.waterMat.dispose();
+    this.waterNormalTex.dispose();
     this.waterSwirlTex?.dispose();
     this.paverMat.dispose();
     for (const pm of this.paverVariantMats) pm.dispose();
@@ -3118,20 +3123,119 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.currentFocus.z + 8.5
     );
     this.waterMesh.position.set(this.currentFocus.x, -0.18, this.currentFocus.z);
+    (this.waterMat.uniforms.uViewDir.value as THREE.Vector3)
+      .set(camX - lookX, camY, camZ - lookZ)
+      .normalize();
   }
 
   // ---------------------------------------------------------------------------
   // Procedural Calm Water & Stone Tile Textures
   // ---------------------------------------------------------------------------
 
-  private createOceanMaterial(palette: BiomePalette): THREE.ShaderMaterial {
+  /**
+   * Generates a 100% seamless tiling 256x256 tangent-space ocean wave normal map
+   * with wave height packed into the alpha channel. Built from 20 integer-frequency
+   * trochoidal/sharp-crested wave components spanning broad swells down to fine ripples.
+   */
+  private createWaterNormalTexture(): THREE.DataTexture {
+    const size = 256;
+    const data = new Uint8Array(size * size * 4);
+    const rng = makeSeededRng(77419);
+
+    // 20 periodic wavelets with integer (kx, ky) so wrapping across [0, 1) has ZERO seams
+    const waves: { kx: number; ky: number; amp: number; phase: number }[] = [
+      // Broad swells
+      { kx: 1, ky: 2, amp: 0.24, phase: rng() * Math.PI * 2 },
+      { kx: 2, ky: -1, amp: 0.22, phase: rng() * Math.PI * 2 },
+      { kx: 3, ky: 1, amp: 0.18, phase: rng() * Math.PI * 2 },
+      { kx: -2, ky: 3, amp: 0.16, phase: rng() * Math.PI * 2 },
+      // Medium sea chop
+      { kx: 4, ky: 2, amp: 0.13, phase: rng() * Math.PI * 2 },
+      { kx: -3, ky: 5, amp: 0.12, phase: rng() * Math.PI * 2 },
+      { kx: 5, ky: -3, amp: 0.11, phase: rng() * Math.PI * 2 },
+      { kx: 6, ky: 3, amp: 0.095, phase: rng() * Math.PI * 2 },
+      { kx: -5, ky: -4, amp: 0.09, phase: rng() * Math.PI * 2 },
+      { kx: 3, ky: 7, amp: 0.08, phase: rng() * Math.PI * 2 },
+      { kx: 7, ky: -2, amp: 0.075, phase: rng() * Math.PI * 2 },
+      { kx: -6, ky: 5, amp: 0.07, phase: rng() * Math.PI * 2 },
+      // Fine capillary water facets / ripples
+      { kx: 9, ky: 4, amp: 0.055, phase: rng() * Math.PI * 2 },
+      { kx: -8, ky: 7, amp: 0.05, phase: rng() * Math.PI * 2 },
+      { kx: 11, ky: -5, amp: 0.045, phase: rng() * Math.PI * 2 },
+      { kx: -7, ky: -10, amp: 0.042, phase: rng() * Math.PI * 2 },
+      { kx: 13, ky: 6, amp: 0.036, phase: rng() * Math.PI * 2 },
+      { kx: -12, ky: 9, amp: 0.032, phase: rng() * Math.PI * 2 },
+      { kx: 15, ky: -8, amp: 0.028, phase: rng() * Math.PI * 2 },
+      { kx: -14, ky: -11, amp: 0.024, phase: rng() * Math.PI * 2 },
+    ];
+
+    const TWO_PI = Math.PI * 2;
+    const slopeScale = 0.24;
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        let h = 0;
+        let dhdu = 0;
+        let dhdv = 0;
+
+        for (let i = 0; i < waves.length; i++) {
+          const w = waves[i];
+          const p = TWO_PI * (w.kx * u + w.ky * v) + w.phase;
+          // Sharp-crested ocean wave profile: sin(p) + 0.30 * sin(2p)
+          h += w.amp * (Math.sin(p) + 0.3 * Math.sin(2 * p));
+          const dp = w.amp * (Math.cos(p) + 0.6 * Math.cos(2 * p));
+          dhdu += dp * w.kx;
+          dhdv += dp * w.ky;
+        }
+
+        const nx = -dhdu * slopeScale;
+        const ny = -dhdv * slopeScale;
+        const nz = 1.0;
+        const invLen = 1 / Math.hypot(nx, ny, nz);
+
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.max(0, Math.min(255, Math.round((nx * invLen * 0.5 + 0.5) * 255)));
+        data[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * invLen * 0.5 + 0.5) * 255)));
+        data[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * invLen * 0.5 + 0.5) * 255)));
+        // Pack normalized crest height into alpha [0..255]
+        const hNorm = Math.max(0, Math.min(1, h * 0.42 + 0.5));
+        data[idx + 3] = Math.round(hNorm * 255);
+      }
+    }
+
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  /**
+   * Realistic, mobile-fast 4-layer normal-mapped ocean shader (inspired by Three.js Water.js,
+   * without the expensive second-pass scene reflection render): 1 draw call, 2 triangles,
+   * real 3D sunlit wave facets, Fresnel sky reflections, dancing sun glints, and choppy whitecaps.
+   */
+  private createOceanMaterial(
+    palette: BiomePalette,
+    normalMap: THREE.DataTexture
+  ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
+        uNormalMap: { value: normalMap },
         uDeepColor: { value: new THREE.Color(palette.waterDeep) },
         uMidColor: { value: new THREE.Color(palette.waterMid) },
         uCrestColor: { value: new THREE.Color(palette.waterCrest) },
+        uSkyColor: { value: new THREE.Color(palette.sky) },
+        uSunColor: { value: new THREE.Color(palette.sunColor) },
         uFoamColor: { value: new THREE.Color(palette.foam) },
+        uSunDir: { value: new THREE.Vector3(7.5, 13.5, 8.5).normalize() },
+        uViewDir: { value: new THREE.Vector3(0.5, 0.72, 0.5).normalize() },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldPos;
@@ -3144,75 +3248,72 @@ export class DioramaRenderer implements IDioramaRenderer {
       fragmentShader: /* glsl */ `
         precision mediump float;
         uniform float uTime;
+        uniform sampler2D uNormalMap;
         uniform vec3 uDeepColor;
         uniform vec3 uMidColor;
         uniform vec3 uCrestColor;
+        uniform vec3 uSkyColor;
+        uniform vec3 uSunColor;
         uniform vec3 uFoamColor;
+        uniform vec3 uSunDir;
+        uniform vec3 uViewDir;
         varying vec3 vWorldPos;
-
-        float hash21(vec2 p) {
-          p = fract(p * vec2(123.34, 456.21));
-          p += dot(p, p + 45.32);
-          return fract(p.x * p.y);
-        }
-
-        float vnoise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          float a = hash21(i);
-          float b = hash21(i + vec2(1.0, 0.0));
-          float c = hash21(i + vec2(0.0, 1.0));
-          float d = hash21(i + vec2(1.0, 1.0));
-          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-        }
 
         void main() {
           vec2 wp = vWorldPos.xz;
+          float t = uTime;
 
-          // Prevailing ocean current flowing smoothly from NW -> SE
-          vec2 flow = vec2(0.76, 0.65);
-          vec2 perp = vec2(-0.65, 0.76);
-          vec2 drift = flow * (uTime * 0.44);
+          // 4 prime-ratio scrolling normal layers (Three.js Water.js technique):
+          // eliminates tiling completely & creates organic flowing currents + random chop
+          vec2 uv0 = wp * 0.145 + vec2(t * 0.032, t * 0.022);
+          vec2 uv1 = wp * 0.193 + vec2(-t * 0.021, t * 0.036);
+          vec2 uv2 = wp * 0.340 + vec2(t * 0.048, -t * 0.019);
+          vec2 uv3 = wp * 0.078 + vec2(t * 0.016, t * 0.013);
 
-          // Gentle organic current warp so wave lines curve naturally
-          float warp = sin(wp.x * 0.42 + wp.y * 0.34 - uTime * 0.62) * 0.55
-                     + cos(wp.x * 0.27 - wp.y * 0.48 + uTime * 0.46) * 0.45;
+          vec4 s0 = texture2D(uNormalMap, uv0);
+          vec4 s1 = texture2D(uNormalMap, uv1);
+          vec4 s2 = texture2D(uNormalMap, uv2);
+          vec4 s3 = texture2D(uNormalMap, uv3);
 
-          float along = dot(wp, flow) + warp * 0.68;
-          float across = dot(wp, perp) + warp * 0.34;
+          // Combine 4 wave normal layers into a crisp 3D surface normal
+          vec3 nSum = (s0.xyz + s1.xyz + s2.xyz + s3.xyz) * 0.5 - 1.0;
+          vec3 surfaceNormal = normalize(vec3(nSum.x * 2.35, max(0.35, nSum.z * 0.75 + 0.35), nSum.y * 2.35));
 
-          // Broad rolling sea swells (deep blue troughs -> bright wave slopes)
-          float swellA = sin(along * 1.18 - uTime * 1.32);
-          float swellB = sin(along * 0.66 + across * 0.34 - uTime * 0.88 + 1.7);
-          float swell = 0.5 + 0.5 * (swellA * 0.62 + swellB * 0.38);
+          // Combined wave height from the 4 layers' alpha channels [0..1]
+          float waveHeight = (s0.a * 0.30 + s1.a * 0.28 + s2.a * 0.22 + s3.a * 0.20);
 
-          // Cross-chop smaller wavelets moving with the current
-          float chop1 = vnoise(wp * 0.88 - drift * 1.18 + vec2(warp * 0.32, -warp * 0.24));
-          float chop2 = vnoise(wp * 1.68 - flow * (uTime * 0.72) + perp * (uTime * 0.20));
-          float waveHeight = swell * 0.52 + chop1 * 0.32 + chop2 * 0.16;
+          // Directional sun diffuse lighting on wave slopes (bright sunward face, dark trough!)
+          float ndl = max(dot(surfaceNormal, uSunDir), 0.0);
+          float diffuse = 0.42 + 0.58 * ndl;
 
-          // Flowing sea current ribbons stretched along the current direction
-          vec2 currUV = vec2(along * 0.24 - uTime * 0.40, across * 1.32 + warp * 0.52);
-          float currentLine = vnoise(currUV);
-          float currentRibbon = smoothstep(0.58, 0.85, currentLine) * (0.42 + 0.58 * swell);
+          // Crisp sunlit specular sparkles + broader water sheen off individual wave facets
+          vec3 reflDir = reflect(-uSunDir, surfaceNormal);
+          float specAlign = max(dot(uViewDir, reflDir), 0.0);
+          float sunSparkle = pow(specAlign, 72.0) * 1.15;
+          float sunSheen = pow(specAlign, 12.0) * 0.24;
 
-          // Occasional white-cap wave peaks that form on high crests and dissolve
-          float crestSignal = swellA * 0.52 + (chop1 * 2.0 - 1.0) * 0.34 + (chop2 * 2.0 - 1.0) * 0.24;
-          float foamPatch = vnoise(wp * 0.35 - flow * (uTime * 0.28) + vec2(3.1, 7.4));
-          float whiteCap = smoothstep(0.60, 0.82, crestSignal) * smoothstep(0.45, 0.70, foamPatch);
-          float foamWisp = smoothstep(0.48, 0.76, crestSignal) * smoothstep(0.60, 0.84, foamPatch) * 0.34;
-          float foamAmount = clamp(whiteCap * 0.92 + foamWisp, 0.0, 0.92);
+          // Fresnel reflectance: steeper wave angles reflect bright sky, deep troughs show sea color
+          float ndv = max(dot(surfaceNormal, uViewDir), 0.0);
+          float fresnel = 0.16 + 0.64 * pow(1.0 - ndv, 3.5);
 
-          // Rich blue ocean shading: deep trough -> mid sea -> sunlit crest -> whitecap foam
-          vec3 col = mix(uDeepColor, uMidColor, smoothstep(0.20, 0.60, waveHeight));
-          col = mix(col, uCrestColor, smoothstep(0.56, 0.88, waveHeight) * 0.68);
-          col = mix(col, uCrestColor * 1.14, currentRibbon * 0.38);
-          col = mix(col, uFoamColor, foamAmount);
+          // Water body color: deep shaded troughs -> mid sea -> bright aqua subsurface scatter on crests
+          vec3 waterBody = mix(uDeepColor, uMidColor, smoothstep(0.28, 0.66, waveHeight) * diffuse);
+          float sss = smoothstep(0.56, 0.84, waveHeight) * (0.45 + 0.55 * ndl);
+          waterBody = mix(waterBody, uCrestColor, sss * 0.55);
 
-          // Soft sunlit glint on steep small wave tops
-          float glint = smoothstep(0.79, 0.96, waveHeight) * smoothstep(0.64, 0.90, chop2);
-          col += uFoamColor * (glint * 0.16);
+          // Sky reflection tinted gently by wave slope
+          vec3 skyRefl = mix(uMidColor * 1.18, uSkyColor, 0.68);
+          vec3 col = mix(waterBody, skyRefl, fresnel * 0.72);
+
+          // Add sunlit sheen & dancing specular sparkles
+          col += uSunColor * (sunSheen + sunSparkle);
+
+          // Organic broken whitecap foam on steep, colliding wave peaks
+          float steepness = length(surfaceNormal.xz);
+          float foamMask = smoothstep(0.60, 0.76, waveHeight) * smoothstep(0.34, 0.58, steepness);
+          float fineSpray = smoothstep(0.65, 0.82, s2.a) * smoothstep(0.54, 0.72, waveHeight) * 0.55;
+          float foam = clamp(foamMask * 0.92 + fineSpray, 0.0, 0.90);
+          col = mix(col, uFoamColor, foam);
 
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>

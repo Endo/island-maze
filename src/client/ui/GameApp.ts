@@ -1017,6 +1017,10 @@ export class GameApp {
   }
 
   private renderStageOverlay(): void {
+    if (this.showStartScreen) {
+      this.renderStartScreenOverlay();
+      return;
+    }
     const t = this.t;
     const parts: string[] = [];
     const guided = this.getActiveGuidedState();
@@ -1998,6 +2002,7 @@ export class GameApp {
       this.openModal = 'options';
       this.renderModal();
     } else if (action === 'toggle-music') {
+      e.stopPropagation();
       const next = !this.storage.getSave().musicEnabled;
       this.storage.setMusicEnabled(next);
       this.sound.setMusicEnabled(next);
