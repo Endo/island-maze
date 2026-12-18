@@ -3227,9 +3227,9 @@ export class DioramaRenderer implements IDioramaRenderer {
             }
           }
         }
-        // Thin crisp ridge right along cell borders (F2 - F1 near 0 -> bright web line)
-        const edge = Math.max(0, Math.min(1, 1 - (d2 - d1) * 2.6));
-        const rVal = Math.round(edge * edge * 255);
+        // Soft, gentle underwater ripple web (no sharp star-like constellation vertices)
+        const edge = Math.max(0, Math.min(1, 1 - (d2 - d1) * 1.75));
+        const rVal = Math.round(Math.pow(edge, 1.35) * 210);
 
         let gSum = 0;
         for (let i = 0; i < gWaves.length; i++) {
@@ -3310,41 +3310,42 @@ export class DioramaRenderer implements IDioramaRenderer {
           vec2 flow = vec2(0.74, 0.67);
           vec2 perp = vec2(-0.67, 0.74);
 
-          // Just 2 fast texture samples for organic water-web texture & wave break-up
-          vec3 sA = texture2D(uWaterTex, wp * 0.135 - flow * (t * 0.042)).rgb;
-          vec3 sB = texture2D(uWaterTex, wp * 0.195 - flow * (t * 0.028) + perp * (t * 0.014) + vec2(0.37, 0.61)).rgb;
+          // Just 2 fast texture samples for subtle water texture & gentle wave break-up
+          vec3 sA = texture2D(uWaterTex, wp * 0.165 - flow * (t * 0.036)).rgb;
+          vec3 sB = texture2D(uWaterTex, wp * 0.240 - flow * (t * 0.024) + perp * (t * 0.011) + vec2(0.37, 0.61)).rgb;
 
-          // Gentle organic curve so rolling waves bend naturally instead of forming straight stripes
-          float curve = (sA.g - 0.5) * 1.45 + (sB.b - 0.5) * 0.55;
+          // Gentle organic curve so small waves bend naturally
+          float curve = (sA.g - 0.5) * 1.15 + (sB.b - 0.5) * 0.45;
           float along = dot(wp, flow) + curve;
           float across = dot(wp, perp);
 
-          // Two clear, readable rolling wave trains marching steadily across the sea
-          float w1 = sin(along * 1.38 - t * 1.85);
-          float w2 = sin(along * 0.94 + across * 0.20 - t * 1.30 + 2.1);
-          float waveBlend = w1 * 0.64 + w2 * 0.36;
+          // Smaller, calmer rolling sea ripples (not big blobs)
+          float w1 = sin(along * 2.35 - t * 1.55);
+          float w2 = sin(along * 1.65 + across * 0.28 - t * 1.12 + 2.1);
+          float waveBlend = w1 * 0.60 + w2 * 0.40;
 
-          // Subtle depth between deeper troughs and brighter sunlit wave ridges (matte, NO gloss!)
-          float troughToRidge = smoothstep(-0.78, 0.72, waveBlend);
-          vec3 col = mix(uDeepColor, uMidColor, 0.32 + 0.68 * troughToRidge);
+          // Calm, matte depth variation between troughs and sunlit ripples
+          float troughToRidge = smoothstep(-0.85, 0.85, waveBlend);
+          vec3 col = mix(uDeepColor, uMidColor, 0.48 + 0.52 * troughToRidge);
 
-          // Soft sunlit aqua lip along the front crest of each rolling wave
-          float ridgeLip = smoothstep(0.46, 0.92, waveBlend);
-          col = mix(col, uCrestColor, ridgeLip * 0.42);
+          // Subtle soft aqua highlight on wave ridges (toned down, non-glossy)
+          float ridgeLip = smoothstep(0.55, 0.96, waveBlend);
+          col = mix(col, uCrestColor, ridgeLip * 0.20);
 
-          // Subtle Wind-Waker / Tunic drifting cellular water-web texture (matte, non-glossy)
-          float web = smoothstep(0.42, 0.88, sA.r * 0.58 + sB.r * 0.42);
-          col = mix(col, uCrestColor, web * 0.18);
+          // Very faint, soft underwater shimmer (pegged down so zero constellation artifacts)
+          float web = smoothstep(0.50, 0.94, sA.r * 0.55 + sB.r * 0.45);
+          col = mix(col, uCrestColor, web * 0.06);
 
-          // Crisp, short, broken white foam wave-crest curls riding the top of rolling waves
-          float breakMask1 = smoothstep(0.46, 0.72, sA.g * 0.58 + sB.b * 0.42);
-          float cap1 = smoothstep(0.84, 0.96, w1) * breakMask1;
+          // Delicate, thin, occasional sea-foam ripple crests (small & matte, never puffy/glossy)
+          float breakMask1 = smoothstep(0.58, 0.80, sA.g * 0.55 + sB.b * 0.45);
+          float cap1 = smoothstep(0.92, 0.99, w1) * breakMask1;
 
-          float breakMask2 = smoothstep(0.52, 0.78, sB.g * 0.62 + sA.b * 0.38);
-          float cap2 = smoothstep(0.87, 0.97, w2) * breakMask2 * 0.78;
+          float breakMask2 = smoothstep(0.62, 0.84, sB.g * 0.58 + sA.b * 0.42);
+          float cap2 = smoothstep(0.93, 0.995, w2) * breakMask2 * 0.72;
 
-          float whiteCaps = clamp(cap1 * 0.86 + cap2 * 0.68, 0.0, 0.88);
-          col = mix(col, uFoamColor, whiteCaps);
+          float whiteCaps = clamp(cap1 * 0.36 + cap2 * 0.28, 0.0, 0.38);
+          vec3 softFoam = mix(uCrestColor, uFoamColor, 0.58);
+          col = mix(col, softFoam, whiteCaps);
 
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
