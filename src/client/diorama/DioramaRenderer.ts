@@ -2196,8 +2196,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       rng,
       lanternGlowGeo,
       lanternGlowMat,
-      crystalShardGeo,
-      crystalShardMat
+      crystalShardGeo
     );
 
     const minDistToAnyLand = (wx: number, wz: number): number => {
@@ -2209,35 +2208,38 @@ export class DioramaRenderer implements IDioramaRenderer {
       return best;
     };
 
-    // 7. Scatter gentle floating lilypads, water reeds & small reef stones naturally near coasts
-    const floraCount = level.biome === 'lagoon' ? 14 : 9;
-    for (let i = 0; i < floraCount * 3 && this.floatingFlora.length < floraCount; i++) {
+    // 7. Cluster gentle floating lilypads & water reeds naturally near coasts (no random tiny lone rocks!)
+    const clusterCount = level.biome === 'lagoon' ? 6 : 4;
+    let placedClusters = 0;
+    for (let i = 0; i < clusterCount * 4 && placedClusters < clusterCount; i++) {
       if (solidCoords.length === 0) break;
       const anchor = solidCoords[Math.floor(rng() * solidCoords.length)];
       const ang = rng() * Math.PI * 2;
-      const dist = 1.05 + rng() * 1.15;
-      const fx = anchor.wx + Math.cos(ang) * dist;
-      const fz = anchor.wz + Math.sin(ang) * dist;
+      const dist = 1.15 + rng() * 1.15;
+      const cx = anchor.wx + Math.cos(ang) * dist;
+      const cz = anchor.wz + Math.sin(ang) * dist;
 
-      if (minDistToAnyLand(fx, fz) < 0.92) continue;
+      if (minDistToAnyLand(cx, cz) < 0.98) continue;
+      placedClusters++;
 
-      const floraPool: WorldModelKey[] =
-        level.biome === 'crystal'
-          ? ['waterlilyA', 'rockSingleA', 'rockSingleC']
-          : ['waterlilyA', 'waterlilyB', 'waterplantA', 'waterplantB', 'rockSingleA'];
-      const fKey = floraPool[Math.floor(rng() * floraPool.length)];
-      const inst = worldAssets.instantiate(fKey);
-      if (!inst) continue;
+      const itemsInCluster = 2 + (rng() > 0.45 ? 1 : 0);
+      for (let k = 0; k < itemsInCluster; k++) {
+        const subAng = rng() * Math.PI * 2;
+        const subDist = k === 0 ? 0 : 0.24 + rng() * 0.22;
+        const fx = cx + Math.cos(subAng) * subDist;
+        const fz = cz + Math.sin(subAng) * subDist;
+        const floraPool: WorldModelKey[] = ['waterlilyA', 'waterlilyB', 'waterplantA', 'waterplantB'];
+        const fKey = floraPool[Math.floor(rng() * floraPool.length)];
+        const inst = worldAssets.instantiate(fKey);
+        if (!inst) continue;
 
-      const isRock = fKey.startsWith('rock');
-      const scale = isRock ? 0.65 + rng() * 0.45 : 1.35 + rng() * 0.65;
-      const baseY = isRock ? -0.22 : -0.172;
-      inst.group.scale.setScalar(scale);
-      inst.group.position.set(fx, baseY, fz);
-      inst.group.rotation.y = rng() * Math.PI * 2;
-      scenery.add(inst.group);
+        const scale = 1.35 + rng() * 0.55;
+        const baseY = -0.172;
+        inst.group.scale.setScalar(scale);
+        inst.group.position.set(fx, baseY, fz);
+        inst.group.rotation.y = rng() * Math.PI * 2;
+        scenery.add(inst.group);
 
-      if (!isRock) {
         this.floatingFlora.push({
           group: inst.group,
           baseY,
@@ -2358,8 +2360,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     rng: () => number,
     lanternGlowGeo: THREE.BufferGeometry,
     lanternGlowMat: THREE.Material,
-    crystalShardGeo: THREE.BufferGeometry,
-    crystalShardMat: THREE.Material
+    crystalShardGeo: THREE.BufferGeometry
   ): void {
     const isPlayable = (gx: number, gy: number): boolean => {
       if (gx < 0 || gy < 0 || gx >= level.width || gy >= level.height) return false;
@@ -2539,42 +2540,105 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
       } else if (level.biome === 'autumn') {
-        if (useTallBackFeature) {
-          const baseKey: WorldModelKey = rng() > 0.45 ? 'hillSingleA' : 'rockWide';
-          addOnShelf(baseKey, 0, -0.04, 0, baseKey === 'rockWide' ? 0.78 : 1.15);
-          if (rng() < 0.68) {
-            addOnShelf('mapleTree', (rng() - 0.5) * 0.16, 0.24, (rng() - 0.5) * 0.16, 0.22 + rng() * 0.07);
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.55) {
+          landmarkPlaced = true;
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.28);
+          const autLandmark: WorldModelKey = (['wellBlue', 'windmillBlue', 'wallDoorwayRound'] as WorldModelKey[])[
+            Math.floor(rng() * 3)
+          ];
+          addOnShelf(autLandmark, 0, 0.28, 0, autLandmark === 'wallDoorwayRound' ? 0.62 : 0.6, Math.atan2(centerX - px, centerZ - pz));
+          const l = addOnShelf('lantern', 0.36, 0.26, 0.2, 0.4);
+          if (l) {
+            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+            orb.position.set(0.36, 0.72, 0.2);
+            group.add(orb);
+          }
+        } else if (useTallBackFeature) {
+          const baseKey: WorldModelKey = rng() > 0.4 ? 'hillSingleA' : 'mountainBGrass';
+          addOnShelf(baseKey, 0, -0.04, 0, baseKey === 'mountainBGrass' ? 0.78 : 1.22);
+          if (rng() < 0.72) {
+            addOnShelf('mapleTree', (rng() - 0.5) * 0.14, baseKey === 'mountainBGrass' ? 0.52 : 0.24, (rng() - 0.5) * 0.14, 0.24 + rng() * 0.08);
           } else {
-            addOnShelf('wallBroken', 0, 0.24, 0, 0.52);
-            const l = addOnShelf('lantern', 0.26, 0.24, 0.14, 0.38);
-            if (l) {
-              const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
-              orb.position.set(0.26, 0.68, 0.14);
-              group.add(orb);
-            }
+            addOnShelf('wallBroken', 0, 0.24, 0, 0.56);
+            addOnShelf('barrel', -0.28, 0.24, 0.18, 0.85);
           }
         } else {
-          addOnShelf(rng() > 0.5 ? 'hillSingleB' : 'rockSmall', 0, -0.06, 0, 0.88 + rng() * 0.2);
-          addOnShelf(rng() > 0.45 ? 'flower3Clump' : 'rockSingleE', 0.1, 0.22, 0.08, rng() > 0.45 ? 0.36 : 0.78);
-        }
-      } else {
-        // Crystal Ruins: rugged slate-indigo cliff ledges with glowing crystal clusters & ancient pillars
-        addOnShelf(useTallBackFeature ? 'rockLarge' : 'rockSmall', 0, -0.08, 0, useTallBackFeature ? 0.68 : 0.58, rng() * Math.PI * 2, palette.cliff);
-        if (useTallBackFeature) {
-          if (!landmarkPlaced && rng() < 0.55) {
-            landmarkPlaced = true;
-            addOnShelf('wallDoorwayRound', 0, 0.26, 0, 0.62, Math.atan2(centerX - px, centerZ - pz));
-          } else {
-            addOnShelf('pillarStone', (rng() - 0.5) * 0.15, 0.24, (rng() - 0.5) * 0.15, 0.52);
+          // Cohesive low autumn terrace with wildflowers & clustered boulders
+          addOnShelf('hillSingleB', 0, -0.05, 0, 1.05 + rng() * 0.2);
+          addOnShelf('flower3Clump', 0.12, 0.22, 0.08, 0.42);
+          if (rng() < 0.55) {
+            addOnShelf('bushSmallFlowers', -0.24, 0.2, -0.1, 0.22);
           }
         }
-        const crystal = new THREE.Mesh(crystalShardGeo, crystalShardMat);
-        const cs = 0.85 + rng() * 0.55;
-        crystal.scale.set(0.7 * cs, 1.5 * cs, 0.7 * cs);
-        crystal.position.set((rng() - 0.5) * 0.3, 0.28, (rng() - 0.5) * 0.3);
-        crystal.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI, (rng() - 0.5) * 0.35);
-        crystal.castShadow = true;
-        group.add(crystal);
+      } else {
+        // Crystal Ruins (Chapters 5 & 6): Lush, colorful multi-tiered sanctuary cliffs, vibrant crystal bouquets & ancient ruins!
+        const crystalPalette = [
+          { color: 0xc084fc, emissive: 0x9333ea }, // Amethyst Violet
+          { color: 0x38bdf8, emissive: 0x0284c7 }, // Cerulean Sky
+          { color: 0xf472b6, emissive: 0xdb2777 }, // Rose Quartz
+          { color: 0xfbbf24, emissive: 0xd97706 }, // Sunlit Gold
+        ];
+        const addCrystalCluster = (cx: number, cy: number, cz: number, clusterScale: number) => {
+          const pick = crystalPalette[Math.floor(rng() * crystalPalette.length)];
+          const cMat = this.trackMat(
+            new THREE.MeshStandardMaterial({
+              color: pick.color,
+              emissive: pick.emissive,
+              emissiveIntensity: 0.65,
+              roughness: 0.16,
+              metalness: 0.25,
+            })
+          );
+          for (let k = 0; k < 3; k++) {
+            const spire = new THREE.Mesh(crystalShardGeo, cMat);
+            const hScale = (k === 0 ? 1.85 : 1.15 + rng() * 0.45) * clusterScale;
+            const wScale = (k === 0 ? 0.85 : 0.62) * clusterScale;
+            spire.scale.set(wScale, hScale, wScale);
+            const ang = (k / 3) * Math.PI * 2 + rng() * 0.6;
+            const off = k === 0 ? 0 : 0.11 * clusterScale;
+            spire.position.set(cx + Math.cos(ang) * off, cy + hScale * 0.07, cz + Math.sin(ang) * off);
+            spire.rotation.set(
+              k === 0 ? 0.06 : (rng() - 0.5) * 0.52,
+              rng() * Math.PI,
+              k === 0 ? -0.06 : (rng() - 0.5) * 0.52
+            );
+            spire.castShadow = true;
+            group.add(spire);
+          }
+        };
+
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
+          landmarkPlaced = true;
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.32, rng() * Math.PI * 2, palette.cliff);
+          const crysLandmark: WorldModelKey = (['towerBlue', 'wallDoorwayRound', 'towerBaseBlue', 'fountainRound'] as WorldModelKey[])[
+            Math.floor(rng() * 4)
+          ];
+          const ls = crysLandmark === 'fountainRound' ? 0.4 : crysLandmark === 'wallDoorwayRound' ? 0.68 : 0.52;
+          addOnShelf(crysLandmark, 0, 0.28, 0, ls, Math.atan2(centerX - px, centerZ - pz));
+          const lant = addOnShelf('lantern', 0.36, 0.28, 0.2, 0.42);
+          if (lant) {
+            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+            orb.position.set(0.36, 0.76, 0.2);
+            group.add(orb);
+          }
+          addCrystalCluster(-0.34, 0.3, 0.18, 1.05);
+        } else if (useTallBackFeature) {
+          // Dramatic cohesive cliff formation (mountainC / mountainBGrass + fused boulder)
+          const cliffKey: WorldModelKey = rng() > 0.42 ? 'mountainC' : 'mountainBGrass';
+          addOnShelf(cliffKey, 0, -0.06, 0, 0.78 + rng() * 0.18, rng() * Math.PI * 2, palette.cliff);
+          addOnShelf('rockWide', 0.42, -0.1, 0.26, 0.55, rng() * Math.PI * 2, palette.cliff);
+          addCrystalCluster(-0.18, cliffKey === 'mountainC' ? 0.55 : 0.45, 0.12, 1.15);
+          if (rng() < 0.6) {
+            addOnShelf('pillarStone', 0.24, 0.35, -0.14, 0.54);
+          }
+          addOnShelf('bushSmallFlowers', 0.38, 0.18, 0.28, 0.24);
+        } else {
+          // Cohesive low crystal-garden cliff terrace (fused boulders + colorful crystals + flowers — zero tiny lone pebbles!)
+          addOnShelf('hillSingleB', 0, -0.04, 0, 1.12 + rng() * 0.2, rng() * Math.PI * 2, palette.cliff);
+          addOnShelf('rockSmall', -0.34, -0.08, 0.18, 0.48, rng() * Math.PI * 2, palette.cliff);
+          addCrystalCluster(0.14, 0.24, 0.06, 0.92);
+          addOnShelf(rng() > 0.45 ? 'flower1Clump' : 'bushSmallFlowers', -0.2, 0.22, -0.12, rng() > 0.45 ? 0.38 : 0.22);
+        }
       }
     }
   }
@@ -2624,18 +2688,31 @@ export class DioramaRenderer implements IDioramaRenderer {
     };
 
     if (kind === 'rockReef') {
-      // Natural asymmetric sea-stack rock formation + water flora
-      addProp('rockLarge', 0, -0.1, 0, 0.75 + rng() * 0.25, rng() * Math.PI * 2, palette.cliff);
-      addProp('rockSmall', 0.65, -0.12, 0.28, 0.52 + rng() * 0.18, rng() * Math.PI * 2, palette.cliff);
-      addProp('rockSingleC', -0.58, -0.02, -0.22, 0.95);
+      // Bold, cohesive multi-boulder sea-stack formation (tightly fused cliff clump!)
+      addProp('rockLarge', 0, -0.08, 0, 0.92 + rng() * 0.22, rng() * Math.PI * 2, palette.cliff);
+      addProp('rockWide', 0.52, -0.1, 0.22, 0.72 + rng() * 0.16, rng() * Math.PI * 2, palette.cliff);
+      addProp('rockSmall', -0.46, -0.12, -0.18, 0.62 + rng() * 0.16, rng() * Math.PI * 2, palette.cliff);
       if (biome === 'crystal') {
-        const crystal = new THREE.Mesh(crystalShardGeo, crystalShardMat);
-        crystal.scale.set(0.95, 2.2, 0.95);
-        crystal.position.set(0.18, 0.42, -0.1);
-        crystal.rotation.set(0.18, 0.8, -0.22);
-        crystal.castShadow = true;
-        islet.add(crystal);
+        const cyanMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.7,
+            roughness: 0.16,
+            metalness: 0.25,
+          })
+        );
+        for (let c = 0; c < 3; c++) {
+          const crystal = new THREE.Mesh(crystalShardGeo, c === 0 ? crystalShardMat : cyanMat);
+          const sc = c === 0 ? 1.25 : 0.88;
+          crystal.scale.set(0.85 * sc, 2.2 * sc, 0.85 * sc);
+          crystal.position.set((c - 1) * 0.24, 0.45, (c % 2 === 0 ? 1 : -1) * 0.14);
+          crystal.rotation.set(0.18 * (c - 1), c * 1.1, -0.22);
+          crystal.castShadow = true;
+          islet.add(crystal);
+        }
       } else {
+        addProp('bushSmallFlowers', 0.18, 0.35, 0.12, 0.26);
         addProp('waterplantA', -0.78, 0.04, 0.35, 1.5);
         addProp('waterlilyB', 0.88, 0.045, -0.32, 1.45);
       }
