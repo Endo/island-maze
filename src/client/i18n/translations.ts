@@ -100,7 +100,7 @@ const en: TranslationBundle = {
   species: {
     fox: 'Fox',
     cat: 'Cat',
-    capybara: 'Capybara',
+    capybara: 'Capy',
   },
   furLabel: 'Fur',
   headbandLabel: 'Head Gear',
@@ -184,7 +184,7 @@ const es: TranslationBundle = {
   species: {
     fox: 'Zorro',
     cat: 'Gato',
-    capybara: 'Capibara',
+    capybara: 'Capy',
   },
   furLabel: 'Pelaje',
   headbandLabel: 'Cabeza',
