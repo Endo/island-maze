@@ -899,18 +899,7 @@ export class GameApp {
       `;
 
     const musicOn = this.storage.getSave().musicEnabled;
-    const musicIconSvg = musicOn
-      ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 18V5l12-2v13"/>
-          <circle cx="6" cy="18" r="3"/>
-          <circle cx="18" cy="16" r="3"/>
-        </svg>`
-      : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 18V5l12-2v13" opacity="0.55"/>
-          <circle cx="6" cy="18" r="3" opacity="0.55"/>
-          <circle cx="18" cy="16" r="3" opacity="0.55"/>
-          <line x1="3" y1="3" x2="21" y2="21" stroke-width="2.7"/>
-        </svg>`;
+    const musicIconSvg = this.renderTitleMusicIconSvg(musicOn);
 
     this.stageOverlayEl.innerHTML = `
       <div class="start-screen-overlay">
@@ -932,6 +921,36 @@ export class GameApp {
         </div>
       </div>
     `;
+  }
+
+  private renderTitleMusicIconSvg(musicOn: boolean): string {
+    return musicOn
+      ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13"/>
+          <circle cx="6" cy="18" r="3"/>
+          <circle cx="18" cy="16" r="3"/>
+        </svg>`
+      : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13" opacity="0.55"/>
+          <circle cx="6" cy="18" r="3" opacity="0.55"/>
+          <circle cx="18" cy="16" r="3" opacity="0.55"/>
+          <line x1="3" y1="3" x2="21" y2="21" stroke-width="2.7"/>
+        </svg>`;
+  }
+
+  private updateTitleMusicButton(musicOn: boolean): void {
+    const btn = this.stageOverlayEl.querySelector<HTMLButtonElement>('.title-music-btn');
+    if (!btn) {
+      this.renderStartScreenOverlay();
+      return;
+    }
+    const t = this.t;
+    const label = `${t.musicLabel}: ${musicOn ? t.onLabel : t.offLabel}`;
+    btn.classList.toggle('is-off', !musicOn);
+    btn.setAttribute('aria-pressed', String(musicOn));
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.innerHTML = this.renderTitleMusicIconSvg(musicOn);
   }
 
   private renderHud(): void {
@@ -2009,7 +2028,7 @@ export class GameApp {
       this.sound.playMenuClick();
       this.syncMusicContext();
       if (this.showStartScreen) {
-        this.renderStartScreenOverlay();
+        this.updateTitleMusicButton(next);
       } else {
         this.renderStageOverlay();
       }
@@ -2399,7 +2418,7 @@ export class GameApp {
       this.sound.playMenuClick();
       this.syncMusicContext();
       if (this.showStartScreen) {
-        this.renderStartScreenOverlay();
+        this.updateTitleMusicButton(next);
       }
       this.renderModal();
     } else if (action === 'select-level') {
