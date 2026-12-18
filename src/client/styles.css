@@ -561,6 +561,7 @@ svg {
   object-fit: cover;
   display: block;
   flex-shrink: 0;
+  background: radial-gradient(circle at 50% 35%, #ffffff 0%, #c8e7ff 100%);
   box-shadow: 0 1px 3px rgba(7, 24, 44, 0.35);
 }
 

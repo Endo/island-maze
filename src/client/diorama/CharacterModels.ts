@@ -2050,3 +2050,98 @@ export class CharacterTurntablePreview {
     }
   }
 }
+
+// -----------------------------------------------------------------------------
+// Offscreen Live 3D Character Bust Portrait Snapshotter (Cached per Appearance)
+// -----------------------------------------------------------------------------
+
+const portraitCache = new Map<string, string>();
+let portraitRenderer: THREE.WebGLRenderer | null = null;
+let portraitScene: THREE.Scene | null = null;
+let portraitCamera: THREE.PerspectiveCamera | null = null;
+
+function ensurePortraitRig(): {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (portraitRenderer && portraitScene && portraitCamera) {
+    return { renderer: portraitRenderer, scene: portraitScene, camera: portraitCamera };
+  }
+  try {
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'low-power',
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(160, 160, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x000000, 0);
+
+    const scene = new THREE.Scene();
+    const hemi = new THREE.HemisphereLight(0xf8fdff, 0xc8dca8, 1.15);
+    scene.add(hemi);
+
+    const keySun = new THREE.DirectionalLight(0xfff5dc, 1.95);
+    keySun.position.set(1.8, 3.2, 2.6);
+    scene.add(keySun);
+
+    const rimLight = new THREE.DirectionalLight(0xbbeeff, 0.75);
+    rimLight.position.set(-2.0, 1.8, -1.5);
+    scene.add(rimLight);
+
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 10);
+    // Warm 3/4 bust angle framing head, ears/hat, vest shoulders & gentle wave
+    camera.position.set(-0.22, 0.57, 1.12);
+    camera.lookAt(0, 0.46, 0);
+
+    portraitRenderer = renderer;
+    portraitScene = scene;
+    portraitCamera = camera;
+    return { renderer, scene, camera };
+  } catch {
+    return null;
+  }
+}
+
+export function renderCharacterPortraitDataUrl(appearance: CharacterAppearance): string {
+  const key = `${appearance.species}|${appearance.furPaletteId}|${appearance.headbandColor}|${appearance.vestColor}`;
+  const cached = portraitCache.get(key);
+  if (cached) return cached;
+
+  const ctx = ensurePortraitRig();
+  if (!ctx) return '';
+
+  const holder = new THREE.Group();
+  // Face 3/4 right toward the speech bubble
+  holder.rotation.y = Math.PI + 0.3;
+
+  const rig = buildAnimalCharacterRig(appearance, {
+    isTwin: false,
+    showDirectionArrow: false,
+  });
+
+  // Give a subtle friendly head tilt & cheerful slight paw raise
+  rig.headGroup.rotation.z = -0.04;
+  rig.headGroup.rotation.x = -0.04;
+  if (appearance.species === 'cat') {
+    rig.rightArmGroup.rotation.z = 0.65;
+  } else {
+    rig.leftArmGroup.rotation.z = -0.65;
+  }
+
+  holder.add(rig.root);
+  ctx.scene.add(holder);
+  ctx.renderer.render(ctx.scene, ctx.camera);
+  const dataUrl = ctx.renderer.domElement.toDataURL('image/png');
+  ctx.scene.remove(holder);
+  rig.dispose();
+
+  portraitCache.set(key, dataUrl);
+  return dataUrl;
+}

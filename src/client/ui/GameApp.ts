@@ -18,7 +18,10 @@ import {
 import { CHAPTERS } from '../../data/chapters';
 import { getAllLevels } from '../../data/allLevels';
 import { DioramaRenderer } from '../diorama/DioramaRenderer';
-import { CharacterTurntablePreview } from '../diorama/CharacterModels';
+import {
+  CharacterTurntablePreview,
+  renderCharacterPortraitDataUrl,
+} from '../diorama/CharacterModels';
 import {
   AnimalSpecies,
   CharacterAppearance,
@@ -58,17 +61,23 @@ function escapeHtml(text: string): string {
 }
 
 function renderSpeciesBadgeSvg(appearance: CharacterAppearance, size = 24): string {
-  const src = `/images/heroes/${appearance.species}.jpg`;
+  const src = renderCharacterPortraitDataUrl(appearance);
   return `<img class="hero-avatar-img" src="${src}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px" draggable="false" />`;
 }
 
 function renderSpeciesIconSvg(species: AnimalSpecies, size = 20): string {
-  const src = `/images/heroes/${species}.jpg`;
+  const preset = DEFAULT_APPEARANCES.find((a) => a.species === species) ?? {
+    species,
+    furPaletteId: FUR_PALETTES[species][0].id,
+    headbandColor: 'none',
+    vestColor: VEST_COLORS[0].color,
+  };
+  const src = renderCharacterPortraitDataUrl(preset);
   return `<img class="hero-avatar-img" src="${src}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px" draggable="false" />`;
 }
 
 function renderCharacterBustSvg(appearance: CharacterAppearance): string {
-  const src = `/images/heroes/${appearance.species}.jpg`;
+  const src = renderCharacterPortraitDataUrl(appearance);
   return `<img class="bust-portrait-img" src="${src}" alt="" draggable="false" />`;
 }
 
