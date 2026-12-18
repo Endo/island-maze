@@ -884,8 +884,32 @@ export class GameApp {
         </button>
       `;
 
+    const musicOn = this.storage.getSave().musicEnabled;
+    const musicIconSvg = musicOn
+      ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13"/>
+          <circle cx="6" cy="18" r="3"/>
+          <circle cx="18" cy="16" r="3"/>
+        </svg>`
+      : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13" opacity="0.55"/>
+          <circle cx="6" cy="18" r="3" opacity="0.55"/>
+          <circle cx="18" cy="16" r="3" opacity="0.55"/>
+          <line x1="3" y1="3" x2="21" y2="21" stroke-width="2.7"/>
+        </svg>`;
+
     this.stageOverlayEl.innerHTML = `
       <div class="start-screen-overlay">
+        <button
+          type="button"
+          class="title-music-btn glossy-3d ${musicOn ? '' : 'is-off'}"
+          data-action="toggle-music"
+          aria-pressed="${musicOn}"
+          aria-label="${escapeHtml(t.musicLabel)}: ${escapeHtml(musicOn ? t.onLabel : t.offLabel)}"
+          title="${escapeHtml(t.musicLabel)}: ${escapeHtml(musicOn ? t.onLabel : t.offLabel)}"
+        >
+          ${musicIconSvg}
+        </button>
         <div class="title-logo-wrap">
           <img class="title-logo-img" src="/images/logo-island-maze.png" alt="${escapeHtml(t.appTitle)}" />
         </div>
@@ -2317,6 +2341,9 @@ export class GameApp {
       this.storage.setMusicEnabled(next);
       this.sound.setMusicEnabled(next);
       this.sound.playMenuClick();
+      if (this.showStartScreen) {
+        this.renderStageOverlay();
+      }
       this.renderModal();
     } else if (action === 'select-level') {
       const levelId = btn.dataset.levelId;
