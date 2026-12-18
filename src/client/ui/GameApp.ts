@@ -710,11 +710,15 @@ export class GameApp {
     this.stopPlayback();
     this.clearVictoryDelay();
     this.showVictoryToast = false;
+    this.simulationResult = null;
     this.snapshotIndex = 0;
-    const snap = this.simulationResult
-      ? this.simulationResult.snapshots[0]
-      : createInitialSnapshot(this.currentLevel);
-    this.renderer.applySnapshot(snap, 180);
+    if (this.dragState?.ghostEl) {
+      this.dragState.ghostEl.remove();
+    }
+    this.dragState = null;
+
+    const freshInitial = createInitialSnapshot(this.currentLevel);
+    this.renderer.applySnapshot(freshInitial, 0);
     if (recenterCamera) {
       this.renderer.recenterOnPlayer?.();
     }
@@ -1807,7 +1811,7 @@ export class GameApp {
       : this.formatHeroModalTitle(profile.explorerName);
 
     return `
-      <div class="modal-backdrop" data-action="close-modal-backdrop">
+      <div class="modal-backdrop is-customizer-backdrop" data-action="close-modal-backdrop">
         <div class="modal-sheet is-customizer-sheet" data-customizer-mode="${modeAttr}" role="dialog" aria-modal="true" aria-label="${escapeHtml(titleText)}">
           <div class="modal-header">
             <div class="modal-title-group">
@@ -1815,13 +1819,14 @@ export class GameApp {
             </div>
             <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
           </div>
-          <div class="modal-body">
+          <div class="modal-body is-customizer-body">
             <div class="turntable-stage-card">
               <div class="turntable-canvas-host"></div>
             </div>
 
             <div class="customizer-controls-host" data-customizer-controls-host></div>
           </div>
+          <div class="customizer-footer-sticky" data-customizer-footer-host></div>
         </div>
       </div>
     `;
@@ -1928,9 +1933,12 @@ export class GameApp {
           <div class="swatch-list">${vestSwatchesHtml}</div>
         </div>
       </div>
-
-      ${ctaHtml}
     `;
+
+    const footerHost = this.modalRootEl.querySelector<HTMLElement>('[data-customizer-footer-host]');
+    if (footerHost) {
+      footerHost.innerHTML = ctaHtml;
+    }
   }
 
   // =========================================================
@@ -1989,15 +1997,34 @@ export class GameApp {
       this.sound.playMenuClick();
       this.openModal = 'options';
       this.renderModal();
+    } else if (action === 'toggle-music') {
+      const next = !this.storage.getSave().musicEnabled;
+      this.storage.setMusicEnabled(next);
+      this.sound.setMusicEnabled(next);
+      this.sound.playMenuClick();
+      this.syncMusicContext();
+      this.renderStageOverlay();
+      if (this.openModal !== 'none') {
+        this.renderModal();
+      }
     } else if (action === 'victory-replay') {
       this.sound.playMenuClick();
       this.levelStartedAtMs = Date.now();
       this.resetPlayback(false);
     } else if (action === 'victory-menu') {
       this.sound.playMenuClick();
+      this.stopPlayback();
+      this.clearVictoryDelay();
       this.showVictoryToast = false;
-      this.renderGameplayZones();
-      this.openLevelsForCurrentChapter();
+      this.simulationResult = null;
+      this.snapshotIndex = 0;
+      this.runScreenTransition(() => {
+        this.openModal = 'none';
+        this.showStartScreen = true;
+        this.renderer.applySnapshot(createInitialSnapshot(this.currentLevel), 0);
+        this.syncMusicContext();
+        this.renderAll();
+      });
     } else if (action === 'victory-next') {
       const next = this.getNextStoryLevel();
       if (next) {
@@ -2005,7 +2032,12 @@ export class GameApp {
         this.loadLevel(next);
       } else {
         this.sound.playMenuClick();
+        this.stopPlayback();
+        this.clearVictoryDelay();
         this.showVictoryToast = false;
+        this.simulationResult = null;
+        this.snapshotIndex = 0;
+        this.renderer.applySnapshot(createInitialSnapshot(this.currentLevel), 0);
         this.renderGameplayZones();
         this.openLevelsForCurrentChapter();
       }
@@ -2216,6 +2248,9 @@ export class GameApp {
     if (target.dataset.action === 'close-modal-backdrop') {
       this.sound.playMenuClick();
       this.openModal = 'none';
+      if (!this.showStartScreen && this.simulationResult?.finalStatus === 'won') {
+        this.resetPlayback(false);
+      }
       this.syncMusicContext();
       this.renderModal();
       return;
@@ -2231,6 +2266,9 @@ export class GameApp {
       this.sound.playMenuClick();
       this.newGameDraft = null;
       this.openModal = 'none';
+      if (!this.showStartScreen && this.simulationResult?.finalStatus === 'won') {
+        this.resetPlayback(false);
+      }
       this.syncMusicContext();
       this.renderModal();
     } else if (action === 'confirm-new-game') {
@@ -2368,9 +2406,14 @@ export class GameApp {
     } else if (action === 'go-start-screen') {
       this.sound.playMenuClick();
       this.stopPlayback();
+      this.clearVictoryDelay();
+      this.showVictoryToast = false;
+      this.simulationResult = null;
+      this.snapshotIndex = 0;
       this.runScreenTransition(() => {
         this.openModal = 'none';
         this.showStartScreen = true;
+        this.renderer.applySnapshot(createInitialSnapshot(this.currentLevel), 0);
         this.syncMusicContext();
         this.renderAll();
       });

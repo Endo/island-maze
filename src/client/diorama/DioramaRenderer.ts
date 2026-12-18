@@ -119,8 +119,8 @@ const CHANNEL_COLORS: Record<1 | 2, number> = {
 };
 
 const PORTAL_COLORS: Record<'A' | 'B', number> = {
-  A: 0x2ec4b6,
-  B: 0x9b5de5,
+  A: 0xf6b93b,
+  B: 0xa855f7,
 };
 
 const CAMERA_PARAMS: Record<CameraMode, { yaw: number; pitch: number }> = {
@@ -150,9 +150,16 @@ interface FloatingFloraVisual {
 }
 
 interface GoalGlowVisual {
-  auraSprite: THREE.Sprite;
-  beamMesh: THREE.Mesh;
-  motes: { mesh: THREE.Mesh; angle: number; radius: number; speed: number; offset: number }[];
+  seamMat: THREE.MeshStandardMaterial;
+  sparkles: {
+    sprite: THREE.Sprite;
+    baseX: number;
+    baseY: number;
+    baseZ: number;
+    speed: number;
+    phase: number;
+    maxScale: number;
+  }[];
 }
 
 interface WallSlotAnchor {
@@ -203,7 +210,21 @@ interface BounceTileVisual {
 }
 
 interface PortalTileVisual {
-  ring: THREE.Object3D;
+  orbitGroup: THREE.Object3D;
+  outerRing: THREE.Mesh;
+  innerRing: THREE.Mesh;
+  vortexDisc: THREE.Mesh;
+  phase: number;
+}
+
+interface WaterSwirlVisual {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  lifetime: number;
+  isSwirl: boolean;
+  spinSpeed: number;
+  maxScale: number;
 }
 
 interface UnitRig {
@@ -290,13 +311,22 @@ export class DioramaRenderer implements IDioramaRenderer {
   private sunLight: THREE.DirectionalLight;
   private waterMesh: THREE.Mesh;
   private waterMat: THREE.MeshStandardMaterial;
+  private waterTexA: THREE.CanvasTexture | null = null;
+  private waterTexB: THREE.CanvasTexture | null = null;
+  private waterShimmerMesh: THREE.Mesh | null = null;
+  private waterShimmerMat: THREE.MeshBasicMaterial | null = null;
+  private waterSwirlTex: THREE.CanvasTexture | null = null;
+  private waterRippleTex: THREE.CanvasTexture | null = null;
+  private waterSwirls: WaterSwirlVisual[] = [];
 
   private worldGroup: THREE.Group;
   private foamGroup: THREE.Group;
   private foamMat: THREE.MeshStandardMaterial;
 
-  // Shared biome-linked materials for level geometry
+  // Shared biome-linked materials for level geometry (4 stone paver texture variants!)
   private paverMat: THREE.MeshStandardMaterial;
+  private paverVariantMats: THREE.MeshStandardMaterial[] = [];
+  private paverTextures: THREE.CanvasTexture[] = [];
   private cliffMat: THREE.MeshStandardMaterial;
   private accentMat: THREE.MeshStandardMaterial;
 
@@ -423,19 +453,42 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
+    // Procedural calm water caustic textures + varied stone tile textures
+    this.waterTexA = this.createWaterCausticTexture(0);
+    this.waterTexB = this.createWaterCausticTexture(1);
+    this.waterSwirlTex = this.createWaterSwirlTexture(true);
+    this.waterRippleTex = this.createWaterSwirlTexture(false);
+
     // Biome-linked materials
     this.waterMat = new THREE.MeshStandardMaterial({
       color: palette.water,
       emissive: palette.waterEmissive,
       emissiveIntensity: 0.22,
+      map: this.waterTexA ?? undefined,
+      bumpMap: this.waterTexA ?? undefined,
+      bumpScale: 0.035,
       roughness: 0.22,
-      metalness: 0.05,
+      metalness: 0.08,
     });
     this.paverMat = new THREE.MeshStandardMaterial({
       color: palette.paver,
-      roughness: 0.72,
+      roughness: 0.78,
       metalness: 0.02,
     });
+    for (let v = 0; v < 4; v++) {
+      const tex = this.createStoneTileTexture(v);
+      if (tex) this.paverTextures.push(tex);
+      this.paverVariantMats.push(
+        new THREE.MeshStandardMaterial({
+          color: palette.paver,
+          map: tex ?? undefined,
+          bumpMap: tex ?? undefined,
+          bumpScale: 0.028,
+          roughness: 0.78 + (v % 2) * 0.06,
+          metalness: 0.02,
+        })
+      );
+    }
     this.cliffMat = new THREE.MeshStandardMaterial({
       color: palette.cliff,
       roughness: 0.85,
@@ -455,13 +508,56 @@ export class DioramaRenderer implements IDioramaRenderer {
       opacity: 0.88,
     });
 
-    // Large calm water plane below the floating island
+    // Large calm animated water plane + gentle drifting sunlit shimmer layer
     const waterGeo = new THREE.PlaneGeometry(140, 140);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     this.waterMesh.position.y = -0.18;
     this.waterMesh.receiveShadow = true;
     this.scene.add(this.waterMesh);
+
+    if (this.waterTexB) {
+      this.waterShimmerMat = new THREE.MeshBasicMaterial({
+        map: this.waterTexB,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      this.waterShimmerMesh = new THREE.Mesh(waterGeo, this.waterShimmerMat);
+      this.waterShimmerMesh.position.y = -0.172;
+      this.scene.add(this.waterShimmerMesh);
+    }
+
+    // Calm ambient water swirls & ripples that appear, drift, and fade softly
+    const swirlGeo = new THREE.PlaneGeometry(1, 1);
+    swirlGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 7; i++) {
+      const isSwirl = i % 2 === 0;
+      const mat = new THREE.MeshBasicMaterial({
+        map: (isSwirl ? this.waterSwirlTex : this.waterRippleTex) ?? undefined,
+        color: 0xe6fbff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(swirlGeo, mat);
+      mesh.position.y = -0.168;
+      this.scene.add(mesh);
+      const lifetime = 5.5 + (i % 4) * 1.4;
+      const sw: WaterSwirlVisual = {
+        mesh,
+        mat,
+        age: (i / 7) * lifetime,
+        lifetime,
+        isSwirl,
+        spinSpeed: (i % 2 === 0 ? 1 : -1) * (0.28 + (i % 3) * 0.08),
+        maxScale: isSwirl ? 1.35 + (i % 3) * 0.25 : 1.7 + (i % 3) * 0.3,
+      };
+      this.repositionWaterSwirl(sw);
+      this.waterSwirls.push(sw);
+    }
 
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
@@ -532,6 +628,9 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.waterMat.color.setHex(p.water);
     this.waterMat.emissive.setHex(p.waterEmissive);
     this.paverMat.color.setHex(p.paver);
+    for (const pm of this.paverVariantMats) {
+      pm.color.setHex(p.paver);
+    }
     this.cliffMat.color.setHex(p.cliff);
     this.accentMat.color.setHex(p.accent);
     this.foamMat.color.setHex(p.foam);
@@ -639,8 +738,11 @@ export class DioramaRenderer implements IDioramaRenderer {
             this.worldGroup.add(slideMesh);
             this.addSlideSheen(wx, wz, slideChevronMat);
           } else {
-            const paverMesh = new THREE.Mesh(paverGeo, this.paverMat);
+            const tileVariant = (x * 7 + y * 13 + (x ^ y) * 3) & 3;
+            const mat = this.paverVariantMats[tileVariant] ?? this.paverMat;
+            const paverMesh = new THREE.Mesh(paverGeo, mat);
             paverMesh.position.set(wx, -0.12, wz);
+            paverMesh.rotation.y = ((x * 5 + y * 11) & 3) * (Math.PI / 2);
             paverMesh.receiveShadow = true;
             paverMesh.castShadow = true;
             this.worldGroup.add(paverMesh);
@@ -923,7 +1025,20 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     this.waterMesh.geometry.dispose();
     this.waterMat.dispose();
+    this.waterShimmerMat?.dispose();
+    this.waterTexA?.dispose();
+    this.waterTexB?.dispose();
+    this.waterSwirlTex?.dispose();
+    this.waterRippleTex?.dispose();
+    for (const sw of this.waterSwirls) {
+      sw.mat.dispose();
+    }
+    if (this.waterSwirls[0]) {
+      this.waterSwirls[0].mesh.geometry.dispose();
+    }
     this.paverMat.dispose();
+    for (const pm of this.paverVariantMats) pm.dispose();
+    for (const pt of this.paverTextures) pt.dispose();
     this.cliffMat.dispose();
     this.accentMat.dispose();
     this.foamMat.dispose();
@@ -1170,77 +1285,71 @@ export class DioramaRenderer implements IDioramaRenderer {
     // Slight jaunty angle so 3/4 view shows both front lock & side thickness clearly
     chestGroup.rotation.y = -0.22;
 
-    // Live emanating white magical treasure glow (soft additive halo + upward shimmer beam + rising sparkles!)
+    // Chest-hugging Sparkly Aura (crisp 4-point star sparkles twinkling around the chest—zero round bubble!)
     if (!this.treasureGlowTex && typeof document !== 'undefined') {
       const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 128;
+      c.width = 64;
+      c.height = 64;
       const ctx = c.getContext('2d');
       if (ctx) {
-        const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-        grad.addColorStop(0.28, 'rgba(255, 254, 240, 0.62)');
-        grad.addColorStop(0.62, 'rgba(255, 250, 224, 0.2)');
-        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 128, 128);
+        // Soft warm-white core + sharp 4-point star sparkle rays
+        const core = ctx.createRadialGradient(32, 32, 0, 32, 32, 20);
+        core.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        core.addColorStop(0.35, 'rgba(255, 252, 232, 0.72)');
+        core.addColorStop(1, 'rgba(255, 252, 232, 0)');
+        ctx.fillStyle = core;
+        ctx.fillRect(0, 0, 64, 64);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(32, 2);
+        ctx.quadraticCurveTo(34, 30, 62, 32);
+        ctx.quadraticCurveTo(34, 34, 32, 62);
+        ctx.quadraticCurveTo(30, 34, 2, 32);
+        ctx.quadraticCurveTo(30, 30, 32, 2);
+        ctx.closePath();
+        ctx.fill();
       }
       this.treasureGlowTex = new THREE.CanvasTexture(c);
     }
 
-    const auraMat = this.trackMat(
-      new THREE.SpriteMaterial({
-        map: this.treasureGlowTex ?? undefined,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    const auraSprite = new THREE.Sprite(auraMat);
-    auraSprite.position.set(0, 0.34, 0);
-    auraSprite.scale.set(1.18, 1.18, 1);
-    chestGroup.add(auraSprite);
-
-    const beamGeo = this.trackGeo(new THREE.CylinderGeometry(0.42, 0.2, 0.72, 16, 1, true));
-    const beamMat = this.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.2,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    beamMesh.position.set(0, 0.48, 0);
-    chestGroup.add(beamMesh);
-
-    const moteGeo = this.trackGeo(new THREE.OctahedronGeometry(0.036, 0));
-    const moteMat = this.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.9,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    const motes: GoalGlowVisual['motes'] = [];
-    for (let m = 0; m < 4; m++) {
-      const mote = new THREE.Mesh(moteGeo, moteMat);
-      chestGroup.add(mote);
-      motes.push({
-        mesh: mote,
-        angle: (m / 4) * Math.PI * 2,
-        radius: 0.18 + (m % 2) * 0.08,
-        speed: 0.7 + m * 0.14,
-        offset: m * 0.25,
+    const sparkleCoords: [number, number, number, number][] = [
+      [-0.29, 0.25, 0.16, 0.24],
+      [0.29, 0.28, 0.14, 0.22],
+      [-0.24, 0.39, -0.14, 0.2],
+      [0.26, 0.36, -0.15, 0.23],
+      [0.0, 0.44, 0.12, 0.26],
+      [-0.14, 0.46, 0.0, 0.18],
+      [0.16, 0.45, 0.04, 0.19],
+      [0.02, 0.3, -0.22, 0.21],
+    ];
+    const sparkles: GoalGlowVisual['sparkles'] = [];
+    for (let s = 0; s < sparkleCoords.length; s++) {
+      const [sx, sy, sz, maxScale] = sparkleCoords[s];
+      const spMat = this.trackMat(
+        new THREE.SpriteMaterial({
+          map: this.treasureGlowTex ?? undefined,
+          color: s % 3 === 0 ? 0xfff8d6 : 0xffffff,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const sprite = new THREE.Sprite(spMat);
+      sprite.position.set(sx, sy, sz);
+      chestGroup.add(sprite);
+      sparkles.push({
+        sprite,
+        baseX: sx,
+        baseY: sy,
+        baseZ: sz,
+        speed: 2.3 + (s % 4) * 0.55,
+        phase: s * 0.95,
+        maxScale,
       });
     }
-    this.goalGlowVisuals.push({ auraSprite, beamMesh, motes });
+    this.goalGlowVisuals.push({ seamMat: glowSeamMat, sparkles });
 
     this.worldGroup.add(chestGroup);
     this.goalCrystals.push(chestGroup);
@@ -1557,47 +1666,107 @@ export class DioramaRenderer implements IDioramaRenderer {
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
-        emissiveIntensity: 0.7,
-        roughness: 0.2,
+        emissiveIntensity: 0.85,
+        roughness: 0.22,
+        metalness: 0.25,
       })
     );
-    const coreMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: color,
-        emissiveIntensity: 0.9,
-        roughness: 0.15,
+    const innerRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: portalId === 'A' ? 0xfff3b0 : 0xe9d5ff,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
 
-    const torusGeo = this.trackGeo(new THREE.TorusGeometry(0.32, 0.042, 8, 24));
-    torusGeo.rotateX(Math.PI / 2);
-    const ring = new THREE.Mesh(torusGeo, portalMat);
-    ring.position.set(wx, 0.03, wz);
-    this.worldGroup.add(ring);
+    // Organic fluctuating outer energy ring (subtle sinusoidal wave variation around perimeter)
+    const outerGeo = this.trackGeo(new THREE.TorusGeometry(0.32, 0.036, 10, 40));
+    outerGeo.rotateX(Math.PI / 2);
+    const oPos = outerGeo.attributes.position;
+    for (let i = 0; i < oPos.count; i++) {
+      const vx = oPos.getX(i);
+      const vy = oPos.getY(i);
+      const vz = oPos.getZ(i);
+      const ang = Math.atan2(vz, vx);
+      const radialWave = 1 + Math.sin(ang * 5) * 0.065 + Math.cos(ang * 3) * 0.04;
+      const vertWave = Math.sin(ang * 4) * 0.018;
+      oPos.setXYZ(i, vx * radialWave, vy + vertWave, vz * radialWave);
+    }
+    outerGeo.computeVertexNormals();
+    const outerRing = new THREE.Mesh(outerGeo, portalMat);
+    outerRing.position.set(wx, 0.038, wz);
+    this.worldGroup.add(outerRing);
 
-    const discGeo = this.trackGeo(new THREE.CircleGeometry(0.27, 20));
+    // Counter-rotating inner wavy energy filament
+    const innerGeo = this.trackGeo(new THREE.TorusGeometry(0.24, 0.018, 8, 36));
+    innerGeo.rotateX(Math.PI / 2);
+    const iPos = innerGeo.attributes.position;
+    for (let i = 0; i < iPos.count; i++) {
+      const vx = iPos.getX(i);
+      const vy = iPos.getY(i);
+      const vz = iPos.getZ(i);
+      const ang = Math.atan2(vz, vx);
+      const radialWave = 1 + Math.cos(ang * 6) * 0.08;
+      iPos.setXYZ(i, vx * radialWave, vy + Math.sin(ang * 5) * 0.014, vz * radialWave);
+    }
+    innerGeo.computeVertexNormals();
+    const innerRing = new THREE.Mesh(innerGeo, innerRingMat);
+    innerRing.position.set(wx, 0.056, wz);
+    this.worldGroup.add(innerRing);
+
+    // Swirling translucent golden/violet vortex core disc
+    const coreMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: this.waterSwirlTex ?? undefined,
+        color,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const discGeo = this.trackGeo(new THREE.CircleGeometry(0.28, 24));
     discGeo.rotateX(-Math.PI / 2);
-    const disc = new THREE.Mesh(discGeo, coreMat);
-    disc.position.set(wx, 0.015, wz);
-    this.worldGroup.add(disc);
+    const vortexDisc = new THREE.Mesh(discGeo, coreMat);
+    vortexDisc.position.set(wx, 0.022, wz);
+    this.worldGroup.add(vortexDisc);
 
-    // Floating orbiting ring fragment
+    // Subtle dark sunken socket beneath the vortex so the gold energy pops on sandstone
+    const baseDiscGeo = this.trackGeo(new THREE.CircleGeometry(0.27, 20));
+    baseDiscGeo.rotateX(-Math.PI / 2);
+    const baseDiscMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: portalId === 'A' ? 0x5c3d0e : 0x321754,
+        emissive: color,
+        emissiveIntensity: 0.35,
+        roughness: 0.4,
+      })
+    );
+    const baseDisc = new THREE.Mesh(baseDiscGeo, baseDiscMat);
+    baseDisc.position.set(wx, 0.014, wz);
+    this.worldGroup.add(baseDisc);
+
+    // Orbiting energy wisps
     const orbitGroup = new THREE.Group();
-    orbitGroup.position.set(wx, 0.12, wz);
-    const orbGeo = this.trackGeo(new THREE.OctahedronGeometry(0.055, 0));
-    const orb1 = new THREE.Mesh(orbGeo, portalMat);
-    orb1.position.set(0.34, 0, 0);
-    orbitGroup.add(orb1);
-
-    const orb2 = new THREE.Mesh(orbGeo, portalMat);
-    orb2.position.set(-0.34, 0, 0);
-    orbitGroup.add(orb2);
+    orbitGroup.position.set(wx, 0.11, wz);
+    const orbGeo = this.trackGeo(new THREE.OctahedronGeometry(0.044, 0));
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      const orb = new THREE.Mesh(orbGeo, portalMat);
+      orb.position.set(Math.cos(a) * 0.33, (k % 2) * 0.03, Math.sin(a) * 0.33);
+      orbitGroup.add(orb);
+    }
 
     this.worldGroup.add(orbitGroup);
-    this.portalTiles.push({ ring: orbitGroup });
+    this.portalTiles.push({
+      orbitGroup,
+      outerRing,
+      innerRing,
+      vortexDisc,
+      phase: wx * 1.3 + wz * 0.9,
+    });
   }
 
   private buildBonusGem(pt: Point): void {
@@ -1725,14 +1894,11 @@ export class DioramaRenderer implements IDioramaRenderer {
       })
     );
 
-    // 1. Upgrade walkable stone pavers, under-island 3D cliff skirt & outer-corner micro-flora
-    const paverOverlaySample = worldAssets.instantiate('road', {
-      tintColor: palette.paver,
-      tintStrength: 0.56,
-    });
-    if (paverOverlaySample) {
-      for (const m of paverOverlaySample.materials) this.trackMat(m);
-    }
+    // 1. Coastal cliff rocks & tiny edge pebbles/chips on playable stone tiles (keep procedural stone grain visible!)
+    const pebbleGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.026, 0));
+    const pebbleMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: palette.cliff, roughness: 0.9 })
+    );
 
     for (let y = 0; y < level.height; y++) {
       for (let x = 0; x < level.width; x++) {
@@ -1751,13 +1917,20 @@ export class DioramaRenderer implements IDioramaRenderer {
         const wW = isWaterAt(x - 1, y);
         const isCoast = nW || eW || sW || wW;
 
-        // Beveled 3D stone tile inlay on standard solid tiles (keeps top below runes/switches/portals)
-        if (tile.kind !== 'slide' && tile.kind !== 'crumble' && paverOverlaySample) {
-          const tileClone = paverOverlaySample.group.clone(true);
-          tileClone.position.set(wx, -0.011, wz);
-          tileClone.scale.set(0.9, 0.55, 0.9);
-          tileClone.rotation.y = ((x * 3 + y * 5) % 4) * (Math.PI / 2);
-          scenery.add(tileClone);
+        // Subtle tiny stone pebbles/debris near edges of plain floor tiles (keeps center 100% clear)
+        if (tile.kind === 'floor' && tile.signal === undefined && tile.switchChannel === undefined && tile.portalId === undefined && rng() < 0.42) {
+          const count = rng() < 0.5 ? 2 : 1;
+          for (let p = 0; p < count; p++) {
+            const edgeSide = Math.floor(rng() * 4);
+            const along = (rng() - 0.5) * 0.68;
+            const px = edgeSide === 0 ? -0.39 : edgeSide === 1 ? 0.39 : along;
+            const pz = edgeSide === 2 ? -0.39 : edgeSide === 3 ? 0.39 : along;
+            const peb = new THREE.Mesh(pebbleGeo, pebbleMat);
+            peb.scale.set(0.8 + rng() * 0.8, 0.45 + rng() * 0.3, 0.8 + rng() * 0.7);
+            peb.position.set(wx + px, 0.006, wz + pz);
+            peb.rotation.y = rng() * Math.PI * 2;
+            scenery.add(peb);
+          }
         }
 
         // Coastal cliff rocks visibly hugging the waterline around the playable stone foundation
@@ -2943,6 +3116,204 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.currentFocus.z + 8.5
     );
     this.waterMesh.position.set(this.currentFocus.x, -0.18, this.currentFocus.z);
+    if (this.waterShimmerMesh) {
+      this.waterShimmerMesh.position.set(this.currentFocus.x, -0.172, this.currentFocus.z);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Procedural Calm Water & Stone Tile Textures
+  // ---------------------------------------------------------------------------
+
+  private createWaterCausticTexture(variant: number): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = variant === 0 ? '#ffffff' : 'rgba(0,0,0,0)';
+    ctx.fillRect(0, 0, 256, 256);
+
+    const rng = makeSeededRng(variant === 0 ? 11317 : 29411);
+    // Soft overlapping organic caustic wave bands (tileable seamlessly via wraparound draw!)
+    for (let i = 0; i < 36; i++) {
+      const cx = rng() * 256;
+      const cy = rng() * 256;
+      const rx = 24 + rng() * 44;
+      const ry = 10 + rng() * 20;
+      const rot = (rng() - 0.5) * 0.8;
+      const isHighlight = variant === 1 || rng() > 0.42;
+
+      for (const ox of [-256, 0, 256]) {
+        for (const oy of [-256, 0, 256]) {
+          ctx.save();
+          ctx.translate(cx + ox, cy + oy);
+          ctx.rotate(rot);
+          const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+          if (isHighlight) {
+            grad.addColorStop(0, variant === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(220,252,255,0.42)');
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+          } else {
+            grad.addColorStop(0, 'rgba(180,210,220,0.24)');
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+          }
+          ctx.scale(1, ry / rx);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(variant === 0 ? 22 : 16, variant === 0 ? 22 : 16);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private createWaterSwirlTexture(isSwirl: boolean): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.lineCap = 'round';
+
+    if (isSwirl) {
+      // Delicate dual-arm spiral swirl
+      for (let arm = 0; arm < 2; arm++) {
+        ctx.beginPath();
+        const baseA = arm * Math.PI;
+        for (let i = 0; i <= 48; i++) {
+          const t = i / 48;
+          const ang = baseA + t * Math.PI * 2.4;
+          const r = 6 + t * 48;
+          const x = 64 + Math.cos(ang) * r;
+          const y = 64 + Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      }
+    } else {
+      // Soft concentric calm water ripple rings
+      for (const [r, alpha, lw] of [
+        [24, 0.55, 2.5],
+        [44, 0.38, 2.2],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(64, 64, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private createStoneTileTexture(variant: number): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+
+    const rng = makeSeededRng(4011 + variant * 7919);
+
+    // Base warm off-white so material tint multiplies cleanly per biome
+    ctx.fillStyle = '#f7f5f0';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle stone bevel border so every tile stays unmistakably crisp as a walkable square
+    ctx.strokeStyle = 'rgba(82, 74, 62, 0.22)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 246, 246);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(13, 13, 230, 230);
+
+    // Natural grainy stone speckles & subtle mottling
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * 256;
+      const y = rng() * 256;
+      const r = 1 + rng() * 3.4;
+      const dark = rng() > 0.45;
+      ctx.fillStyle = dark
+        ? `rgba(92, 82, 68, ${0.04 + rng() * 0.08})`
+        : `rgba(255, 255, 255, ${0.08 + rng() * 0.12})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle larger mineral blotches
+    for (let i = 0; i < 14; i++) {
+      const x = 18 + rng() * 220;
+      const y = 18 + rng() * 220;
+      const r = 12 + rng() * 26;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(110, 98, 82, 0.045)' : 'rgba(255, 252, 245, 0.07)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hairline stone cracks on variants 1 and 3
+    if (variant === 1 || variant === 3) {
+      ctx.strokeStyle = 'rgba(78, 68, 56, 0.28)';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      let cx = variant === 1 ? 26 + rng() * 40 : 180 + rng() * 40;
+      let cy = variant === 1 ? 30 + rng() * 40 : 190 + rng() * 30;
+      ctx.moveTo(cx, cy);
+      for (let s = 0; s < 5; s++) {
+        cx += (variant === 1 ? 18 : -16) + (rng() - 0.5) * 18;
+        cy += (variant === 1 ? 14 : -18) + (rng() - 0.5) * 16;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
+
+    // Tiny speckled gravel/debris dots near edges on variants 2 and 3
+    if (variant === 2 || variant === 3) {
+      for (let d = 0; d < 18; d++) {
+        const edge = Math.floor(rng() * 4);
+        const along = 18 + rng() * 220;
+        const dx = edge === 0 ? 18 + rng() * 18 : edge === 1 ? 220 + rng() * 18 : along;
+        const dy = edge === 2 ? 18 + rng() * 18 : edge === 3 ? 220 + rng() * 18 : along;
+        ctx.fillStyle = 'rgba(90, 82, 72, 0.24)';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 1.5 + rng() * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private repositionWaterSwirl(sw: WaterSwirlVisual): void {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 2.6 + Math.random() * 5.8;
+    sw.mesh.position.x = this.currentFocus.x + Math.cos(ang) * dist;
+    sw.mesh.position.z = this.currentFocus.z + Math.sin(ang) * dist;
+    sw.mesh.rotation.y = Math.random() * Math.PI * 2;
   }
 
   // ---------------------------------------------------------------------------
@@ -2989,11 +3360,35 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.updateCameraTransform(false);
     }
 
-    // 2. Ambient shoreline foam gentle pulse + floating lagoon flora & drifting sky clouds
+    // 2. Ambient shoreline foam gentle pulse + calm water caustic drift, fading swirls, flora & clouds
     const foamPulse = 0.5 + 0.5 * Math.sin(this.clockTime * 2.6);
     this.foamMat.opacity = 0.72 + foamPulse * 0.22;
     const foamScaleXZ = 1 + (foamPulse - 0.5) * 0.008;
     this.foamGroup.scale.set(foamScaleXZ, 1, foamScaleXZ);
+
+    if (this.waterTexA) {
+      this.waterTexA.offset.x = (this.clockTime * 0.012) % 1;
+      this.waterTexA.offset.y = (this.clockTime * 0.008) % 1;
+    }
+    if (this.waterTexB) {
+      this.waterTexB.offset.x = (-this.clockTime * 0.015) % 1;
+      this.waterTexB.offset.y = (this.clockTime * 0.011) % 1;
+    }
+    for (const sw of this.waterSwirls) {
+      sw.age += dt;
+      if (sw.age >= sw.lifetime) {
+        sw.age = 0;
+        this.repositionWaterSwirl(sw);
+      }
+      const p = sw.age / sw.lifetime; // 0 -> 1
+      const fade = Math.sin(p * Math.PI);
+      const scale = 0.32 + p * sw.maxScale;
+      sw.mesh.scale.set(scale, 1, scale);
+      if (sw.isSwirl) {
+        sw.mesh.rotation.y += dt * sw.spinSpeed;
+      }
+      sw.mat.opacity = fade * (sw.isSwirl ? 0.24 : 0.2);
+    }
 
     for (const flora of this.floatingFlora) {
       flora.group.position.y = flora.baseY + Math.sin(this.clockTime * 2.1 + flora.phase) * 0.018;
@@ -3028,34 +3423,37 @@ export class DioramaRenderer implements IDioramaRenderer {
 
       const glow = this.goalGlowVisuals[i];
       if (glow) {
-        const gPulse = 0.5 + 0.5 * Math.sin(this.clockTime * 3.1 + i * 1.1);
-        const auraScale = 1.08 + gPulse * 0.26;
-        glow.auraSprite.scale.set(auraScale, auraScale, 1);
-        (glow.auraSprite.material as THREE.SpriteMaterial).opacity = 0.62 + gPulse * 0.3;
+        const gPulse = 0.5 + 0.5 * Math.sin(this.clockTime * 3.2 + i * 1.1);
+        glow.seamMat.emissiveIntensity = 0.65 + gPulse * 0.7;
 
-        const beamMat = glow.beamMesh.material as THREE.MeshBasicMaterial;
-        beamMat.opacity = 0.13 + gPulse * 0.12;
-        glow.beamMesh.scale.set(0.95 + gPulse * 0.12, 0.92 + gPulse * 0.16, 0.95 + gPulse * 0.12);
-
-        for (const mote of glow.motes) {
-          const cycle = (this.clockTime * 0.55 + mote.offset) % 1;
-          const ang = mote.angle + this.clockTime * mote.speed;
-          const r = mote.radius * (0.85 + cycle * 0.35);
-          mote.mesh.position.set(
-            Math.cos(ang) * r,
-            0.22 + cycle * 0.62,
-            Math.sin(ang) * r
+        for (const sp of glow.sparkles) {
+          const twinkle = Math.max(0, Math.sin(this.clockTime * sp.speed + sp.phase));
+          const sharpTwinkle = twinkle * twinkle;
+          const sc = 0.03 + sharpTwinkle * sp.maxScale;
+          sp.sprite.scale.set(sc, sc, 1);
+          sp.sprite.position.set(
+            sp.baseX,
+            sp.baseY + Math.sin(this.clockTime * 1.8 + sp.phase) * 0.035,
+            sp.baseZ
           );
-          const s = Math.sin(cycle * Math.PI) * 1.15;
-          mote.mesh.scale.setScalar(Math.max(0.01, s));
-          mote.mesh.rotation.y = this.clockTime * 3.2;
+          (sp.sprite.material as THREE.SpriteMaterial).opacity = 0.12 + sharpTwinkle * 0.88;
         }
       }
     }
 
-    // 4. Portal ring fragments orbit
+    // 4. Gold/Violet Portal energy fluctuations & counter-rotating vortex
     for (let i = 0; i < this.portalTiles.length; i++) {
-      this.portalTiles[i].ring.rotation.y = this.clockTime * 2.2 + i * 1.5;
+      const p = this.portalTiles[i];
+      const t = this.clockTime + p.phase;
+      p.orbitGroup.rotation.y = t * 2.1;
+      p.orbitGroup.position.y = 0.11 + Math.sin(t * 2.8) * 0.025;
+      p.outerRing.rotation.y = t * 0.9;
+      const outerBreath = 1 + Math.sin(t * 3.4) * 0.045;
+      p.outerRing.scale.set(outerBreath, 1 + Math.cos(t * 4.2) * 0.12, outerBreath);
+      p.innerRing.rotation.y = -t * 1.7;
+      const innerBreath = 1 + Math.cos(t * 4.0) * 0.06;
+      p.innerRing.scale.set(innerBreath, 1, innerBreath);
+      p.vortexDisc.rotation.y = t * 1.35;
     }
 
     // 5. Bonus gem hover, spin & collect/rewind pop
