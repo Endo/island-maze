@@ -41,8 +41,9 @@ type CameraMode = 'angled' | 'straight';
 interface BiomePalette {
   sky: number;
   fog: number;
-  water: number;
-  waterEmissive: number;
+  waterDeep: number;
+  waterMid: number;
+  waterCrest: number;
   paver: number;
   cliff: number;
   accent: number;
@@ -56,12 +57,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   meadow: {
     sky: 0xc2f0ff,
     fog: 0xc2f0ff,
-    water: 0x3bc9d6,
-    waterEmissive: 0x0b4f5c,
+    waterDeep: 0x0f4c8c,
+    waterMid: 0x1b74bf,
+    waterCrest: 0x4daae8,
     paver: 0xf4e3c1,
     cliff: 0xc99c6b,
     accent: 0x6bcb77,
-    foam: 0xe0fbfc,
+    foam: 0xebf7ff,
     sunColor: 0xfff5d6,
     hemiSky: 0xebfbff,
     hemiGround: 0x8ad892,
@@ -69,12 +71,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   lagoon: {
     sky: 0xc9f8f4,
     fog: 0xc9f8f4,
-    water: 0x2ec4b6,
-    waterEmissive: 0x0a4b47,
+    waterDeep: 0x0e5791,
+    waterMid: 0x1982c2,
+    waterCrest: 0x4ec0e8,
     paver: 0xf7ede2,
     cliff: 0xd4a48e,
     accent: 0x80ed99,
-    foam: 0xe8ffff,
+    foam: 0xecfbff,
     sunColor: 0xfff7e6,
     hemiSky: 0xeafffc,
     hemiGround: 0x97e6b2,
@@ -82,12 +85,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   autumn: {
     sky: 0xd8f1ff,
     fog: 0xd8f1ff,
-    water: 0x4ea8de,
-    waterEmissive: 0x123e66,
+    waterDeep: 0x12447a,
+    waterMid: 0x2268ab,
+    waterCrest: 0x549ed9,
     paver: 0xf6d8ae,
     cliff: 0xc27b4f,
     accent: 0xff9f1c,
-    foam: 0xe8f7ff,
+    foam: 0xebf5ff,
     sunColor: 0xffefd2,
     hemiSky: 0xfff4de,
     hemiGround: 0xe6a876,
@@ -95,12 +99,13 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   crystal: {
     sky: 0xdfe8ff,
     fog: 0xdfe8ff,
-    water: 0x5e81f4,
-    waterEmissive: 0x1e2c70,
+    waterDeep: 0x153982,
+    waterMid: 0x295db8,
+    waterCrest: 0x6196f0,
     paver: 0xeef2ff,
     cliff: 0x9ba5d9,
     accent: 0xc77dff,
-    foam: 0xf0f6ff,
+    foam: 0xf0f5ff,
     sunColor: 0xf8f3ff,
     hemiSky: 0xf2f5ff,
     hemiGround: 0xb7c2ff,
@@ -217,16 +222,6 @@ interface PortalTileVisual {
   phase: number;
 }
 
-interface WaterSwirlVisual {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  age: number;
-  lifetime: number;
-  isSwirl: boolean;
-  spinSpeed: number;
-  maxScale: number;
-}
-
 interface UnitRig {
   root: THREE.Group;
   visual: THREE.Group;
@@ -310,14 +305,8 @@ export class DioramaRenderer implements IDioramaRenderer {
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
   private waterMesh: THREE.Mesh;
-  private waterMat: THREE.MeshStandardMaterial;
-  private waterTexA: THREE.CanvasTexture | null = null;
-  private waterTexB: THREE.CanvasTexture | null = null;
-  private waterShimmerMesh: THREE.Mesh | null = null;
-  private waterShimmerMat: THREE.MeshBasicMaterial | null = null;
+  private waterMat: THREE.ShaderMaterial;
   private waterSwirlTex: THREE.CanvasTexture | null = null;
-  private waterRippleTex: THREE.CanvasTexture | null = null;
-  private waterSwirls: WaterSwirlVisual[] = [];
 
   private worldGroup: THREE.Group;
   private foamGroup: THREE.Group;
@@ -453,23 +442,11 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Procedural calm water caustic textures + varied stone tile textures
-    this.waterTexA = this.createWaterCausticTexture(0);
-    this.waterTexB = this.createWaterCausticTexture(1);
+    // Portal swirl texture + optimized single-draw-call flowing ocean shader
     this.waterSwirlTex = this.createWaterSwirlTexture(true);
-    this.waterRippleTex = this.createWaterSwirlTexture(false);
 
     // Biome-linked materials
-    this.waterMat = new THREE.MeshStandardMaterial({
-      color: palette.water,
-      emissive: palette.waterEmissive,
-      emissiveIntensity: 0.22,
-      map: this.waterTexA ?? undefined,
-      bumpMap: this.waterTexA ?? undefined,
-      bumpScale: 0.035,
-      roughness: 0.22,
-      metalness: 0.08,
-    });
+    this.waterMat = this.createOceanMaterial(palette);
     this.paverMat = new THREE.MeshStandardMaterial({
       color: palette.paver,
       roughness: 0.78,
@@ -508,56 +485,12 @@ export class DioramaRenderer implements IDioramaRenderer {
       opacity: 0.88,
     });
 
-    // Large calm animated water plane + gentle drifting sunlit shimmer layer
-    const waterGeo = new THREE.PlaneGeometry(140, 140);
+    // Single-quad flowing ocean surface (1 draw call, 2 triangles, mobile-optimized!)
+    const waterGeo = new THREE.PlaneGeometry(140, 140, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     this.waterMesh.position.y = -0.18;
-    this.waterMesh.receiveShadow = true;
     this.scene.add(this.waterMesh);
-
-    if (this.waterTexB) {
-      this.waterShimmerMat = new THREE.MeshBasicMaterial({
-        map: this.waterTexB,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.16,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      this.waterShimmerMesh = new THREE.Mesh(waterGeo, this.waterShimmerMat);
-      this.waterShimmerMesh.position.y = -0.172;
-      this.scene.add(this.waterShimmerMesh);
-    }
-
-    // Calm ambient water swirls & ripples that appear, drift, and fade softly
-    const swirlGeo = new THREE.PlaneGeometry(1, 1);
-    swirlGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 7; i++) {
-      const isSwirl = i % 2 === 0;
-      const mat = new THREE.MeshBasicMaterial({
-        map: (isSwirl ? this.waterSwirlTex : this.waterRippleTex) ?? undefined,
-        color: 0xe6fbff,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(swirlGeo, mat);
-      mesh.position.y = -0.168;
-      this.scene.add(mesh);
-      const lifetime = 5.5 + (i % 4) * 1.4;
-      const sw: WaterSwirlVisual = {
-        mesh,
-        mat,
-        age: (i / 7) * lifetime,
-        lifetime,
-        isSwirl,
-        spinSpeed: (i % 2 === 0 ? 1 : -1) * (0.28 + (i % 3) * 0.08),
-        maxScale: isSwirl ? 1.35 + (i % 3) * 0.25 : 1.7 + (i % 3) * 0.3,
-      };
-      this.repositionWaterSwirl(sw);
-      this.waterSwirls.push(sw);
-    }
 
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
@@ -625,8 +558,10 @@ export class DioramaRenderer implements IDioramaRenderer {
     if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.setHex(p.fog);
     }
-    this.waterMat.color.setHex(p.water);
-    this.waterMat.emissive.setHex(p.waterEmissive);
+    (this.waterMat.uniforms.uDeepColor.value as THREE.Color).setHex(p.waterDeep);
+    (this.waterMat.uniforms.uMidColor.value as THREE.Color).setHex(p.waterMid);
+    (this.waterMat.uniforms.uCrestColor.value as THREE.Color).setHex(p.waterCrest);
+    (this.waterMat.uniforms.uFoamColor.value as THREE.Color).setHex(p.foam);
     this.paverMat.color.setHex(p.paver);
     for (const pm of this.paverVariantMats) {
       pm.color.setHex(p.paver);
@@ -1025,17 +960,7 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     this.waterMesh.geometry.dispose();
     this.waterMat.dispose();
-    this.waterShimmerMat?.dispose();
-    this.waterTexA?.dispose();
-    this.waterTexB?.dispose();
     this.waterSwirlTex?.dispose();
-    this.waterRippleTex?.dispose();
-    for (const sw of this.waterSwirls) {
-      sw.mat.dispose();
-    }
-    if (this.waterSwirls[0]) {
-      this.waterSwirls[0].mesh.geometry.dispose();
-    }
     this.paverMat.dispose();
     for (const pm of this.paverVariantMats) pm.dispose();
     for (const pt of this.paverTextures) pt.dispose();
@@ -3193,65 +3118,109 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.currentFocus.z + 8.5
     );
     this.waterMesh.position.set(this.currentFocus.x, -0.18, this.currentFocus.z);
-    if (this.waterShimmerMesh) {
-      this.waterShimmerMesh.position.set(this.currentFocus.x, -0.172, this.currentFocus.z);
-    }
   }
 
   // ---------------------------------------------------------------------------
   // Procedural Calm Water & Stone Tile Textures
   // ---------------------------------------------------------------------------
 
-  private createWaterCausticTexture(variant: number): THREE.CanvasTexture | null {
-    if (typeof document === 'undefined') return null;
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const ctx = c.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.fillStyle = variant === 0 ? '#ffffff' : 'rgba(0,0,0,0)';
-    ctx.fillRect(0, 0, 256, 256);
-
-    const rng = makeSeededRng(variant === 0 ? 11317 : 29411);
-    // Soft overlapping organic caustic wave bands (tileable seamlessly via wraparound draw!)
-    for (let i = 0; i < 36; i++) {
-      const cx = rng() * 256;
-      const cy = rng() * 256;
-      const rx = 24 + rng() * 44;
-      const ry = 10 + rng() * 20;
-      const rot = (rng() - 0.5) * 0.8;
-      const isHighlight = variant === 1 || rng() > 0.42;
-
-      for (const ox of [-256, 0, 256]) {
-        for (const oy of [-256, 0, 256]) {
-          ctx.save();
-          ctx.translate(cx + ox, cy + oy);
-          ctx.rotate(rot);
-          const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
-          if (isHighlight) {
-            grad.addColorStop(0, variant === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(220,252,255,0.42)');
-            grad.addColorStop(1, 'rgba(255,255,255,0)');
-          } else {
-            grad.addColorStop(0, 'rgba(180,210,220,0.24)');
-            grad.addColorStop(1, 'rgba(255,255,255,0)');
-          }
-          ctx.scale(1, ry / rx);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(0, 0, rx, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+  private createOceanMaterial(palette: BiomePalette): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uDeepColor: { value: new THREE.Color(palette.waterDeep) },
+        uMidColor: { value: new THREE.Color(palette.waterMid) },
+        uCrestColor: { value: new THREE.Color(palette.waterCrest) },
+        uFoamColor: { value: new THREE.Color(palette.foam) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldPos = worldPos.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
-      }
-    }
+      `,
+      fragmentShader: /* glsl */ `
+        precision mediump float;
+        uniform float uTime;
+        uniform vec3 uDeepColor;
+        uniform vec3 uMidColor;
+        uniform vec3 uCrestColor;
+        uniform vec3 uFoamColor;
+        varying vec3 vWorldPos;
 
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(variant === 0 ? 22 : 16, variant === 0 ? 22 : 16);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        void main() {
+          vec2 wp = vWorldPos.xz;
+
+          // Prevailing ocean current flowing smoothly from NW -> SE
+          vec2 flow = vec2(0.76, 0.65);
+          vec2 perp = vec2(-0.65, 0.76);
+          vec2 drift = flow * (uTime * 0.44);
+
+          // Gentle organic current warp so wave lines curve naturally
+          float warp = sin(wp.x * 0.42 + wp.y * 0.34 - uTime * 0.62) * 0.55
+                     + cos(wp.x * 0.27 - wp.y * 0.48 + uTime * 0.46) * 0.45;
+
+          float along = dot(wp, flow) + warp * 0.68;
+          float across = dot(wp, perp) + warp * 0.34;
+
+          // Broad rolling sea swells (deep blue troughs -> bright wave slopes)
+          float swellA = sin(along * 1.18 - uTime * 1.32);
+          float swellB = sin(along * 0.66 + across * 0.34 - uTime * 0.88 + 1.7);
+          float swell = 0.5 + 0.5 * (swellA * 0.62 + swellB * 0.38);
+
+          // Cross-chop smaller wavelets moving with the current
+          float chop1 = vnoise(wp * 0.88 - drift * 1.18 + vec2(warp * 0.32, -warp * 0.24));
+          float chop2 = vnoise(wp * 1.68 - flow * (uTime * 0.72) + perp * (uTime * 0.20));
+          float waveHeight = swell * 0.52 + chop1 * 0.32 + chop2 * 0.16;
+
+          // Flowing sea current ribbons stretched along the current direction
+          vec2 currUV = vec2(along * 0.24 - uTime * 0.40, across * 1.32 + warp * 0.52);
+          float currentLine = vnoise(currUV);
+          float currentRibbon = smoothstep(0.58, 0.85, currentLine) * (0.42 + 0.58 * swell);
+
+          // Occasional white-cap wave peaks that form on high crests and dissolve
+          float crestSignal = swellA * 0.52 + (chop1 * 2.0 - 1.0) * 0.34 + (chop2 * 2.0 - 1.0) * 0.24;
+          float foamPatch = vnoise(wp * 0.35 - flow * (uTime * 0.28) + vec2(3.1, 7.4));
+          float whiteCap = smoothstep(0.60, 0.82, crestSignal) * smoothstep(0.45, 0.70, foamPatch);
+          float foamWisp = smoothstep(0.48, 0.76, crestSignal) * smoothstep(0.60, 0.84, foamPatch) * 0.34;
+          float foamAmount = clamp(whiteCap * 0.92 + foamWisp, 0.0, 0.92);
+
+          // Rich blue ocean shading: deep trough -> mid sea -> sunlit crest -> whitecap foam
+          vec3 col = mix(uDeepColor, uMidColor, smoothstep(0.20, 0.60, waveHeight));
+          col = mix(col, uCrestColor, smoothstep(0.56, 0.88, waveHeight) * 0.68);
+          col = mix(col, uCrestColor * 1.14, currentRibbon * 0.38);
+          col = mix(col, uFoamColor, foamAmount);
+
+          // Soft sunlit glint on steep small wave tops
+          float glint = smoothstep(0.79, 0.96, waveHeight) * smoothstep(0.64, 0.90, chop2);
+          col += uFoamColor * (glint * 0.16);
+
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+      depthWrite: true,
+    });
   }
 
   private createWaterSwirlTexture(isSwirl: boolean): THREE.CanvasTexture | null {
@@ -3385,14 +3354,6 @@ export class DioramaRenderer implements IDioramaRenderer {
     return tex;
   }
 
-  private repositionWaterSwirl(sw: WaterSwirlVisual): void {
-    const ang = Math.random() * Math.PI * 2;
-    const dist = 2.6 + Math.random() * 5.8;
-    sw.mesh.position.x = this.currentFocus.x + Math.cos(ang) * dist;
-    sw.mesh.position.z = this.currentFocus.z + Math.sin(ang) * dist;
-    sw.mesh.rotation.y = Math.random() * Math.PI * 2;
-  }
-
   // ---------------------------------------------------------------------------
   // Main 60fps Render Loop
   // ---------------------------------------------------------------------------
@@ -3443,29 +3404,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     const foamScaleXZ = 1 + (foamPulse - 0.5) * 0.008;
     this.foamGroup.scale.set(foamScaleXZ, 1, foamScaleXZ);
 
-    if (this.waterTexA) {
-      this.waterTexA.offset.x = (this.clockTime * 0.012) % 1;
-      this.waterTexA.offset.y = (this.clockTime * 0.008) % 1;
-    }
-    if (this.waterTexB) {
-      this.waterTexB.offset.x = (-this.clockTime * 0.015) % 1;
-      this.waterTexB.offset.y = (this.clockTime * 0.011) % 1;
-    }
-    for (const sw of this.waterSwirls) {
-      sw.age += dt;
-      if (sw.age >= sw.lifetime) {
-        sw.age = 0;
-        this.repositionWaterSwirl(sw);
-      }
-      const p = sw.age / sw.lifetime; // 0 -> 1
-      const fade = Math.sin(p * Math.PI);
-      const scale = 0.32 + p * sw.maxScale;
-      sw.mesh.scale.set(scale, 1, scale);
-      if (sw.isSwirl) {
-        sw.mesh.rotation.y += dt * sw.spinSpeed;
-      }
-      sw.mat.opacity = fade * (sw.isSwirl ? 0.24 : 0.2);
-    }
+    this.waterMat.uniforms.uTime.value = this.clockTime;
 
     for (const flora of this.floatingFlora) {
       flora.group.position.y = flora.baseY + Math.sin(this.clockTime * 2.1 + flora.phase) * 0.018;
