@@ -106,7 +106,7 @@ export function buildAnimalCharacterRig(
   const furMainMat = makeSlotMat('FurMain', initial.furMain, 0.68);
   const furAccentMat = makeSlotMat('FurAccent', initial.furAccent, 0.64);
   const furStripeMat = makeSlotMat('FurStripe', initial.furStripe, 0.7);
-  const headbandMat = makeSlotMat('Headband', initial.headband, 0.54);
+  const headbandMat = makeSlotMat('Headband', initial.headband, 0.82);
   const vestMat = makeSlotMat('Vest', initial.vest, 0.62);
   const vestTrimMat = makeSlotMat('VestTrim', initial.vestTrim, 0.66);
 
@@ -1191,39 +1191,101 @@ export function buildAnimalCharacterRig(
       eyeMeshes.push(eyeHolder);
     }
 
-    // Rogue Folded Handkerchief / Bandana Cap (draped crown cap + folded brim + triangular back kerchief!)
-    const kerchiefCrownGeo = trackGeo(
-      new THREE.SphereGeometry(0.214, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.44)
+    // Sporty Matte Baseball Cap with Front Paw Print Emblem (fits cleanly between the Cat's perky ears!)
+    const capGroup = new THREE.Group();
+    capGroup.position.set(0, 0.268, 0.008);
+    capGroup.rotation.x = -0.06;
+
+    // Structured 6-panel cotton cap crown
+    const capCrownGeo = trackGeo(
+      new THREE.SphereGeometry(0.184, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52)
     );
-    const kerchiefCrown = new THREE.Mesh(kerchiefCrownGeo, headbandMat);
-    kerchiefCrown.scale.set(1.13, 0.96, 1.0);
-    kerchiefCrown.position.set(0, 0.188, 0.012);
-    kerchiefCrown.rotation.x = 0.14;
-    kerchiefCrown.castShadow = true;
-    headbandGroup.add(kerchiefCrown);
+    const capCrown = new THREE.Mesh(capCrownGeo, headbandMat);
+    capCrown.scale.set(1.06, 0.84, 1.04);
+    capCrown.castShadow = true;
+    capGroup.add(capCrown);
 
-    // Rolled handkerchief edge around the forehead & temples
-    const kerchiefFoldGeo = trackGeo(new THREE.TorusGeometry(0.202, 0.022, 10, 26));
-    kerchiefFoldGeo.rotateX(Math.PI / 2 - 0.14);
-    const kerchiefFold = new THREE.Mesh(kerchiefFoldGeo, headbandMat);
-    kerchiefFold.scale.set(1.12, 1, 0.98);
-    kerchiefFold.position.set(0, 0.252, 0.012);
-    headbandGroup.add(kerchiefFold);
+    // Top cap button (squatchee)
+    const capTopBtnGeo = trackGeo(new THREE.SphereGeometry(0.022, 10, 8));
+    const capTopBtn = new THREE.Mesh(capTopBtnGeo, stitchMat);
+    capTopBtn.scale.set(1.1, 0.55, 1.1);
+    capTopBtn.position.set(0, 0.158, 0);
+    capGroup.add(capTopBtn);
 
-    // Triangular folded kerchief tail draping down the back of the head + knot
-    const drapeGeo = trackGeo(new THREE.ConeGeometry(0.115, 0.19, 4));
-    const drape = new THREE.Mesh(drapeGeo, headbandMat);
-    drape.position.set(0, 0.165, 0.205);
-    drape.rotation.set(-0.32, Math.PI / 4, 0);
-    drape.rotation.z = Math.PI;
-    drape.scale.set(1.15, 1, 0.28);
-    drape.castShadow = true;
-    headbandGroup.add(drape);
+    // Crisp curved front baseball visor / brim extending forward (-Z)
+    const brimShape = new THREE.Shape();
+    brimShape.moveTo(-0.155, 0);
+    brimShape.quadraticCurveTo(-0.165, 0.115, -0.09, 0.165);
+    brimShape.quadraticCurveTo(0, 0.192, 0.09, 0.165);
+    brimShape.quadraticCurveTo(0.165, 0.115, 0.155, 0);
+    brimShape.quadraticCurveTo(0, 0.025, -0.155, 0);
 
-    const catKnotGeo = trackGeo(new THREE.SphereGeometry(0.032, 10, 8));
-    const catKnot = new THREE.Mesh(catKnotGeo, headbandMat);
-    catKnot.position.set(0.06, 0.228, 0.204);
-    headbandGroup.add(catKnot);
+    const brimGeo = trackGeo(
+      new THREE.ExtrudeGeometry(brimShape, {
+        depth: 0.018,
+        bevelEnabled: true,
+        bevelThickness: 0.005,
+        bevelSize: 0.005,
+        bevelSegments: 2,
+      })
+    );
+    brimGeo.rotateX(-Math.PI / 2);
+    const brimMesh = new THREE.Mesh(brimGeo, headbandMat);
+    brimMesh.position.set(0, 0.016, -0.145);
+    brimMesh.rotation.x = 0.12;
+    brimMesh.castShadow = true;
+    capGroup.add(brimMesh);
+
+    // Subtle dark underside rim on the visor
+    const underBrimGeo = trackGeo(
+      new THREE.ExtrudeGeometry(brimShape, {
+        depth: 0.006,
+        bevelEnabled: false,
+      })
+    );
+    underBrimGeo.rotateX(-Math.PI / 2);
+    const underBrim = new THREE.Mesh(underBrimGeo, darkLeatherMat);
+    underBrim.scale.set(0.96, 1, 0.96);
+    underBrim.position.set(0, 0.009, -0.145);
+    underBrim.rotation.x = 0.12;
+    capGroup.add(underBrim);
+
+    // Back snapback adjustment strap
+    const snapStrapGeo = trackGeo(new RoundedBoxGeometry(0.11, 0.024, 0.018, 1, 0.006));
+    const snapStrap = new THREE.Mesh(snapStrapGeo, darkLeatherMat);
+    snapStrap.position.set(0, 0.022, 0.19);
+    capGroup.add(snapStrap);
+
+    // Cute Little Paw Print Emblem on the front center of the cap!
+    const pawEmblem = new THREE.Group();
+    pawEmblem.position.set(0, 0.072, -0.172);
+    pawEmblem.rotation.x = -0.34;
+
+    const patchGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.009, 16));
+    patchGeo.rotateX(Math.PI / 2);
+    const patch = new THREE.Mesh(patchGeo, whiteMat);
+    pawEmblem.add(patch);
+
+    const mainPadGeo = trackGeo(new THREE.SphereGeometry(0.017, 10, 8));
+    const mainPad = new THREE.Mesh(mainPadGeo, darkLeatherMat);
+    mainPad.scale.set(1.15, 0.92, 0.35);
+    mainPad.position.set(0, -0.008, -0.006);
+    pawEmblem.add(mainPad);
+
+    const toeBeanGeo = trackGeo(new THREE.SphereGeometry(0.0085, 8, 8));
+    for (const [bx, by] of [
+      [-0.018, 0.01],
+      [0, 0.017],
+      [0.018, 0.01],
+    ] as const) {
+      const bean = new THREE.Mesh(toeBeanGeo, darkLeatherMat);
+      bean.scale.set(0.95, 1.15, 0.35);
+      bean.position.set(bx, by, -0.006);
+      pawEmblem.add(bean);
+    }
+    capGroup.add(pawEmblem);
+
+    headbandGroup.add(capGroup);
 
     // Perky Wide-Base Pointed Cat Ears with Soft Pink Inner Ears
     earsGroup.position.set(0, 0.295, 0.01);
