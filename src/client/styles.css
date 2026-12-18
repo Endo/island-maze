@@ -140,43 +140,37 @@ svg {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #42b0ff 0%, #1c7be0 54%, #1562bd 100%);
-  border: 2.5px solid #bfe6ff;
-  color: #ffffff;
-  box-shadow:
-    0 4px 0 #0c3d7a,
-    0 8px 18px rgba(4, 18, 38, 0.45),
-    inset 0 2px 3px rgba(255, 255, 255, 0.5);
+  background: rgba(8, 22, 40, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  color: rgba(255, 255, 255, 0.86);
+  box-shadow: none;
   cursor: pointer;
-  transition: transform 100ms ease, filter 120ms ease, background 150ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
   z-index: 25;
 }
 
 .title-music-btn:hover {
-  filter: brightness(1.06);
+  background: rgba(8, 22, 40, 0.44);
+  border-color: rgba(255, 255, 255, 0.58);
+  color: #ffffff;
 }
 
 .title-music-btn:active {
-  transform: translateY(3px);
-  box-shadow:
-    0 1px 0 #0c3d7a,
-    0 4px 10px rgba(4, 18, 38, 0.35);
+  transform: scale(0.94);
 }
 
 .title-music-btn.is-off {
-  background: linear-gradient(180deg, #526780 0%, #36485e 54%, #28374a 100%);
-  border-color: #93acc7;
-  color: #d6e4f2;
-  box-shadow:
-    0 4px 0 #182332,
-    0 8px 18px rgba(4, 18, 38, 0.45),
-    inset 0 2px 3px rgba(255, 255, 255, 0.25);
+  background: rgba(8, 22, 40, 0.22);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: rgba(255, 255, 255, 0.58);
 }
 
 .title-logo-wrap {

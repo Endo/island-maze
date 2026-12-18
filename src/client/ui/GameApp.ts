@@ -902,7 +902,7 @@ export class GameApp {
       <div class="start-screen-overlay">
         <button
           type="button"
-          class="title-music-btn glossy-3d ${musicOn ? '' : 'is-off'}"
+          class="title-music-btn ${musicOn ? '' : 'is-off'}"
           data-action="toggle-music"
           aria-pressed="${musicOn}"
           aria-label="${escapeHtml(t.musicLabel)}: ${escapeHtml(musicOn ? t.onLabel : t.offLabel)}"
