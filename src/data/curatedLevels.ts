@@ -85,8 +85,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 1.2,
     tutorial: {
       highlightPalette: 'right',
-      en: 'Add a turn arrow at the corner so I face the chest before stepping forward!',
-      es: '¡Pon una flecha de giro en la esquina para mirar hacia el cofre y seguir avanzando!',
+      en: 'Turn at the corner to face the chest!',
+      es: '¡Gira en la esquina para mirar al cofre!',
     },
   },
   {
@@ -141,8 +141,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 7, silverMaxBlocks: 7 },
     difficultyScore: 1.6,
     tutorial: {
-      en: 'A stone wall blocks the straight path! Steer around it to grab the gem and reach the chest.',
-      es: '¡Un muro bloquea el camino recto! Rodéalo para tomar la gema y llegar al cofre.',
+      en: 'Steer around the stone wall to reach the chest!',
+      es: '¡Rodea el muro de piedra para llegar al cofre!',
     },
   },
   {
@@ -171,8 +171,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 8, silverMaxBlocks: 9 },
     difficultyScore: 1.8,
     tutorial: {
-      en: 'Watch which way I am facing! Turning left or right is always from my point of view.',
-      es: '¡Fíjate hacia dónde miro! Girar a la izquierda o derecha siempre es desde mi dirección.',
+      en: "Watch which way I'm facing! Turns follow my view.",
+      es: '¡Mira hacia dónde veo! Los giros siguen mi vista.',
     },
   },
   {
@@ -307,8 +307,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 2.4,
     tutorial: {
       highlightPalette: 'call1',
-      en: 'Keep 2 forward steps in Totem 1, then build your L-path: Totem 1, Turn Right, Totem 1!',
-      es: 'Pon 2 pasos en el Tótem 1 y arma la L arriba: ¡Tótem 1, Giro derecho y Tótem 1!',
+      en: 'Put 2 steps in Totem 1, then build your L-path!',
+      es: '¡Pon 2 pasos en el Tótem 1 y arma la L arriba!',
     },
   },
   {
@@ -337,8 +337,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 6, silverMaxBlocks: 6 },
     difficultyScore: 2.6,
     tutorial: {
-      en: 'Totems can include turns! Put 2 steps and a Left turn in Totem 1, then repeat it 3 times.',
-      es: '¡Los Tótems también guardan giros! Pon 2 pasos y giro izquierdo en el Tótem 1 y úsalo 3 veces.',
+      en: 'Put 2 steps + Left in Totem 1, then repeat it 3 times!',
+      es: '¡Pon 2 pasos + izquierda en el Tótem 1 y repítelo 3 veces!',
     },
   },
   {
@@ -805,8 +805,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 6, silverMaxBlocks: 8 },
     difficultyScore: 5.7,
     tutorial: {
-      en: 'Mossy stones crumble into water right after you step off them—keep moving forward!',
-      es: 'Las piedras musgosas se hunden justo después de pisarlas. ¡Sigue avanzando!',
+      en: 'Mossy stones sink right after you step off—keep moving!',
+      es: '¡Las piedras musgosas se hunden al pasar—sigue avanzando!',
     },
   },
   {
@@ -931,8 +931,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 6.6,
     tutorial: {
       highlightPalette: 'amber',
-      en: 'Attach a glowing Amber rune badge to a command so it only runs when you stand on an Amber tile!',
-      es: 'Une una insignia Ámbar a una orden para que solo se ejecute sobre una casilla Ámbar.',
+      en: 'Add an Amber rune to a move so it only runs on Amber tiles!',
+      es: '¡Pon una runa Ámbar para que solo actúe en casillas Ámbar!',
     },
   },
   {
@@ -1042,8 +1042,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 4, silverMaxBlocks: 6 },
     difficultyScore: 7.8,
     tutorial: {
-      en: 'Shifting runes change color after you pass over them—so on your second visit you take a brand-new path!',
-      es: 'Las runas cambiantes cambian de color al pasar por ellas, ¡así que al volver tomas un camino nuevo!',
+      en: 'Shifting runes flip color when you pass—your next visit takes a new path!',
+      es: '¡Las runas cambiantes cambian de color al pasar por ellas!',
     },
   },
   {
@@ -1155,8 +1155,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 6, silverMaxBlocks: 8 },
     difficultyScore: 8.6,
     tutorial: {
-      en: 'Step onto a glowing Portal to warp across the water to its twin pad, keeping the direction you face!',
-      es: '¡Pisa un Portal brillante para cruzar el agua hasta su pareja manteniendo tu misma dirección!',
+      en: 'Step on a glowing Portal to warp to its twin pad!',
+      es: '¡Pisa un Portal brillante para cruzar hasta su pareja!',
     },
   },
   {
@@ -1195,8 +1195,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 8.8,
     tutorial: {
       highlightPalette: 'call2',
-      en: 'Totem [2] lets you combine steps with Totem [1]—pack two short moves in [1], then pair a turn with [1] inside [2]!',
-      es: 'El Tótem [2] combina pasos con el Tótem [1]: guarda dos pasos en [1] y une un giro con [1] dentro de [2].',
+      en: 'Totem [2] can call Totem [1] to build bigger combos!',
+      es: '¡El Tótem [2] puede usar el Tótem [1] para crear combos!',
     },
   },
   {
@@ -1227,8 +1227,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 6 },
     difficultyScore: 9.0,
     tutorial: {
-      en: 'Both Twin Spirits obey every step together! Guide them smoothly in unison to both chests.',
-      es: '¡Los dos Espíritus Gemelos siguen cada paso a la vez! Guíalos juntos hasta ambos cofres.',
+      en: 'Both Twin Spirits follow every step together!',
+      es: '¡Los dos Espíritus Gemelos siguen cada paso juntos!',
     },
   },
   {
@@ -1259,8 +1259,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 6, silverMaxBlocks: 7 },
     difficultyScore: 9.2,
     tutorial: {
-      en: 'Use a low stone wall to hold one Spirit steady for a step while the other Spirit catches up!',
-      es: '¡Usa un muro bajo para detener a un Espíritu un paso mientras el otro lo alcanza!',
+      en: 'Use a stone wall to hold one Spirit while the other catches up!',
+      es: '¡Usa un muro para frenar a un Espíritu mientras el otro lo alcanza!',
     },
   },
   {

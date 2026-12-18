@@ -326,6 +326,8 @@ export class DioramaRenderer implements IDioramaRenderer {
   private currentPitch = CAMERA_PARAMS.angled.pitch;
   private currentOrthoHalfH = DEFAULT_HALF_H;
   private targetOrthoHalfH = DEFAULT_HALF_H;
+  private currentVerticalOffsetRatio = 0;
+  private targetVerticalOffsetRatio = 0;
   private readonly cameraDistance = 24;
 
   // Camera focus, walkable bounds & touch/mouse pan/zoom state
@@ -546,6 +548,29 @@ export class DioramaRenderer implements IDioramaRenderer {
         this.playerRig.currentZ
       );
     }
+  }
+
+  public setVerticalOffsetRatio(ratio: number): void {
+    const clamped = Math.max(-0.4, Math.min(0.45, ratio));
+    this.targetVerticalOffsetRatio = clamped;
+  }
+
+  public getPlayerScreenPosition(): { x: number; y: number } | null {
+    if (!this.playerRig) return null;
+    const v = new THREE.Vector3(
+      this.playerRig.currentX,
+      this.playerRig.currentY + 1.08,
+      this.playerRig.currentZ
+    );
+    this.camera.updateMatrixWorld();
+    v.project(this.camera);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w <= 0 || h <= 0) return null;
+    return {
+      x: (v.x * 0.5 + 0.5) * w,
+      y: (-v.y * 0.5 + 0.5) * h,
+    };
   }
 
   public getCameraMode(): CameraMode {
@@ -3086,10 +3111,11 @@ export class DioramaRenderer implements IDioramaRenderer {
 
   private applyCameraProjection(aspect: number, halfH: number): void {
     const halfW = halfH * aspect;
+    const shiftY = this.currentVerticalOffsetRatio * halfH;
     this.camera.left = -halfW;
     this.camera.right = halfW;
-    this.camera.top = halfH;
-    this.camera.bottom = -halfH;
+    this.camera.top = halfH - shiftY;
+    this.camera.bottom = -halfH - shiftY;
     this.camera.updateProjectionMatrix();
   }
 
@@ -3488,6 +3514,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       Math.abs(this.currentYaw - camTarget.yaw) > 0.0005 ||
       Math.abs(this.currentPitch - camTarget.pitch) > 0.0005 ||
       Math.abs(this.currentOrthoHalfH - this.targetOrthoHalfH) > 0.0005 ||
+      Math.abs(this.currentVerticalOffsetRatio - this.targetVerticalOffsetRatio) > 0.0005 ||
       Math.abs(this.currentFocus.x - this.focusTarget.x) > 0.0005 ||
       Math.abs(this.currentFocus.z - this.focusTarget.z) > 0.0005;
 
@@ -3495,6 +3522,8 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.currentYaw += (camTarget.yaw - this.currentYaw) * camLerp;
       this.currentPitch += (camTarget.pitch - this.currentPitch) * camLerp;
       this.currentOrthoHalfH += (this.targetOrthoHalfH - this.currentOrthoHalfH) * camLerp;
+      this.currentVerticalOffsetRatio +=
+        (this.targetVerticalOffsetRatio - this.currentVerticalOffsetRatio) * camLerp;
       this.currentFocus.x += (this.focusTarget.x - this.currentFocus.x) * focusLerp;
       this.currentFocus.z += (this.focusTarget.z - this.currentFocus.z) * focusLerp;
 

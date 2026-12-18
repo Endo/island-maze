@@ -258,6 +258,7 @@ export class GameApp {
   private modalRootEl!: HTMLElement;
   private transitionVeilEl!: HTMLElement;
   private transitionTimerId: number | null = null;
+  private hintArrowRafId: number | null = null;
   private lastBustSignature = '';
 
   constructor(root: HTMLElement) {
@@ -401,10 +402,12 @@ export class GameApp {
   private handleWindowResize = (): void => {
     this.renderer.resize();
     this.turntablePreview?.resize();
+    this.syncCameraFraming();
   };
 
   dispose(): void {
     this.stopPlayback();
+    this.stopHintArrowSync();
     this.clearVictoryDelay();
     if (this.transitionTimerId !== null) {
       window.clearTimeout(this.transitionTimerId);
@@ -855,20 +858,81 @@ export class GameApp {
     this.renderModal();
   }
 
+  private isHintBannerActive(): boolean {
+    return (
+      !this.showStartScreen &&
+      Boolean(this.currentLevel.tutorial) &&
+      !this.isGuidedSpotlightLevel() &&
+      !this.tutorialDismissed &&
+      !this.isPlaying &&
+      !this.showVictoryToast &&
+      this.snapshotIndex === 0
+    );
+  }
+
+  private syncCameraFraming(): void {
+    const isWonHold =
+      this.showVictoryToast ||
+      (!this.isPlaying && this.simulationResult?.finalStatus === 'won');
+    if (this.showStartScreen || isWonHold) {
+      this.renderer.setVerticalOffsetRatio?.(0);
+      return;
+    }
+    if (this.isHintBannerActive()) {
+      // Shift slightly downward so the island & hero sit centered below the top Hint banner
+      this.renderer.setVerticalOffsetRatio?.(-0.05);
+      return;
+    }
+    const isPortraitMobile =
+      window.innerWidth <= 640 && window.innerHeight > window.innerWidth;
+    // Compensate for the bottom controls dock so the maze is centered in the visible play space!
+    this.renderer.setVerticalOffsetRatio?.(isPortraitMobile ? 0.24 : 0.15);
+  }
+
+  private stopHintArrowSync(): void {
+    if (this.hintArrowRafId !== null) {
+      cancelAnimationFrame(this.hintArrowRafId);
+      this.hintArrowRafId = null;
+    }
+  }
+
+  private startHintArrowSync(): void {
+    this.stopHintArrowSync();
+    const updatePos = () => {
+      if (!this.isHintBannerActive()) {
+        this.hintArrowRafId = null;
+        return;
+      }
+      const arrowEl = this.stageOverlayEl.querySelector<HTMLElement>('.hint-hero-arrow');
+      const pos = this.renderer.getPlayerScreenPosition?.();
+      if (arrowEl && pos) {
+        arrowEl.style.left = `${Math.round(pos.x)}px`;
+        arrowEl.style.top = `${Math.round(pos.y)}px`;
+        arrowEl.style.opacity = '1';
+      }
+      this.hintArrowRafId = requestAnimationFrame(updatePos);
+    };
+    this.hintArrowRafId = requestAnimationFrame(updatePos);
+  }
+
   private renderGameplayZones(): void {
     const isWonHold =
       this.showVictoryToast ||
       (!this.isPlaying && this.simulationResult?.finalStatus === 'won');
+    const isHintBanner = this.isHintBannerActive();
     this.hudEl.style.display = this.showStartScreen || this.showVictoryToast ? 'none' : '';
-    this.dockWrapEl.style.display = this.showStartScreen || isWonHold ? 'none' : '';
+    this.dockWrapEl.style.display =
+      this.showStartScreen || isWonHold || isHintBanner ? 'none' : '';
+    this.syncCameraFraming();
     if (this.showStartScreen) {
+      this.stopHintArrowSync();
       this.stageOverlayEl.classList.remove('is-spotlighting', 'is-victory-open');
       this.renderStartScreenOverlay();
       return;
     }
     this.renderHud();
     this.renderStageOverlay();
-    if (!isWonHold) {
+    if (!isWonHold && !isHintBanner) {
       this.renderDock();
     }
   }
@@ -1116,7 +1180,35 @@ export class GameApp {
       `);
     }
 
+    if (this.isHintBannerActive() && this.currentLevel.tutorial) {
+      const save = this.storage.getSave();
+      const hintText = this.currentLevel.tutorial[this.locale];
+      parts.push(`
+        <div class="hint-top-banner" role="status">
+          <div class="hint-banner-avatar">${renderCharacterBustSvg(save.appearance)}</div>
+          <div class="hint-banner-copy">
+            <span class="hint-banner-tag">${escapeHtml(t.hintLabel)}:</span>
+            <span class="hint-banner-text">${escapeHtml(hintText)}</span>
+          </div>
+          <button type="button" class="hint-got-it-btn glossy-3d" data-action="dismiss-tutorial">
+            ${escapeHtml(t.tutorialDismiss)}
+          </button>
+        </div>
+        <div class="hint-hero-arrow" aria-hidden="true" style="opacity: 0;">
+          <svg width="34" height="34" viewBox="0 0 32 32" fill="none">
+            <path d="M16 4V23M16 23L8.5 15.5M16 23L23.5 15.5" stroke="#fff7d6" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M16 4V23M16 23L8.5 15.5M16 23L23.5 15.5" stroke="#fbbf24" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      `);
+    }
+
     this.stageOverlayEl.innerHTML = parts.join('');
+    if (this.isHintBannerActive()) {
+      this.startHintArrowSync();
+    } else {
+      this.stopHintArrowSync();
+    }
   }
 
   private renderDock(): void {
@@ -1338,7 +1430,7 @@ export class GameApp {
 
     const shouldShowTutorial =
       Boolean(lvl.tutorial) &&
-      (this.isGuidedSpotlightLevel() || !this.tutorialDismissed) &&
+      this.isGuidedSpotlightLevel() &&
       !this.showVictoryToast &&
       !this.isPlaying &&
       this.snapshotIndex === 0;

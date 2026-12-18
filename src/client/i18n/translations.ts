@@ -58,6 +58,7 @@ export interface TranslationBundle {
   actions: Record<ActionKind, string>;
   signals: Record<SignalColor, string>;
   runeFilterLabel: string;
+  hintLabel: string;
   tutorialDismiss: string;
   tutorialTapPlay: string;
   continueGame: string;
@@ -142,6 +143,7 @@ const en: TranslationBundle = {
     sky: 'Sky',
   },
   runeFilterLabel: 'Rune',
+  hintLabel: 'Hint',
   tutorialDismiss: 'Got it',
   tutorialTapPlay: 'Ready! Tap the green Play button to go get the chest!',
   continueGame: 'Continue',
@@ -226,6 +228,7 @@ const es: TranslationBundle = {
     sky: 'Cielo',
   },
   runeFilterLabel: 'Runa',
+  hintLabel: 'Pista',
   tutorialDismiss: 'Entendido',
   tutorialTapPlay: '¡Listo! Toca el botón verde para ir por el cofre.',
   continueGame: 'Continuar',

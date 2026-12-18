@@ -75,6 +75,10 @@ export interface IDioramaRenderer {
   setPlayerAppearance(appearance: CharacterAppearance): void;
   /** Smoothly glide the camera back to focus on the player character */
   recenterOnPlayer?(): void;
+  /** Shift the orthographic projection vertically (0 = centered, >0 = shift island upward above bottom dock) */
+  setVerticalOffsetRatio?(ratio: number): void;
+  /** Project the player hero's top-of-head position into viewport pixel coordinates relative to the canvas */
+  getPlayerScreenPosition?(): { x: number; y: number } | null;
   /** Optional subtle camera angle toggle ('angled' Tunic 32deg vs 'straight' 3/4 view) */
   setCameraMode(mode: 'angled' | 'straight'): void;
   getCameraMode(): 'angled' | 'straight';
