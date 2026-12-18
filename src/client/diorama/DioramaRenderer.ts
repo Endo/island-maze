@@ -2436,15 +2436,15 @@ export class DioramaRenderer implements IDioramaRenderer {
     const phase = rig.isTwin ? 1.4 : 0;
     if (this.gameStatus === 'won' && rig.reachedGoal && t >= 1) {
       const waveOsc = Math.sin(this.clockTime * 10 + phase) * 0.35;
-      rig.animal.leftArmGroup.rotation.set(0, 0, 1.9 + waveOsc);
-      rig.animal.rightArmGroup.rotation.set(0, 0, -1.9 + waveOsc);
+      rig.animal.leftArmGroup.rotation.set(0, 0, -1.85 + waveOsc);
+      rig.animal.rightArmGroup.rotation.set(0, 0, 1.85 + waveOsc);
       rig.animal.leftLegGroup.rotation.set(0.25, 0, 0);
       rig.animal.rightLegGroup.rotation.set(-0.25, 0, 0);
     } else if (moveDist > 0.08 && t < 1) {
       if (rig.leaped) {
         const leapEnv = Math.sin(t * Math.PI);
-        rig.animal.leftArmGroup.rotation.set(-0.55 * leapEnv, 0, 0.85 * leapEnv);
-        rig.animal.rightArmGroup.rotation.set(-0.55 * leapEnv, 0, -0.85 * leapEnv);
+        rig.animal.leftArmGroup.rotation.set(-0.55 * leapEnv, 0, -0.85 * leapEnv);
+        rig.animal.rightArmGroup.rotation.set(-0.55 * leapEnv, 0, 0.85 * leapEnv);
         rig.animal.leftLegGroup.rotation.set(-0.5 * leapEnv, 0, 0);
         rig.animal.rightLegGroup.rotation.set(0.35 * leapEnv, 0, 0);
       } else {

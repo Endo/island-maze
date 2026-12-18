@@ -44,7 +44,7 @@ function computeColors(appearance: CharacterAppearance, isTwin: boolean) {
   const palette = resolveFurPalette(appearance);
   const furMain = new THREE.Color(palette.main);
   const furAccent = new THREE.Color(palette.accent);
-  const furStripe = furMain.clone().multiplyScalar(0.68);
+  const furStripe = furMain.clone().multiplyScalar(0.52);
   const vest = new THREE.Color(appearance.vestColor);
   const vestTrim = vest.clone().multiplyScalar(0.75);
   const hasHeadband = appearance.headbandColor !== 'none';
@@ -357,60 +357,62 @@ export function buildAnimalCharacterRig(
     leftArmGroup.position.set(-opts.shoulderX, opts.shoulderY, -0.01);
     rightArmGroup.position.set(opts.shoulderX, opts.shoulderY, -0.01);
 
-    const sleeveGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.068, 12));
-    const sleeveCuffGeo = trackGeo(new THREE.TorusGeometry(0.052, 0.012, 8, 14));
+    const sleeveGeo = trackGeo(new THREE.CylinderGeometry(0.056, 0.062, 0.072, 12));
+    const sleeveCuffGeo = trackGeo(new THREE.TorusGeometry(0.056, 0.013, 8, 14));
     sleeveCuffGeo.rotateX(Math.PI / 2);
-    const armGeo = trackGeo(new THREE.CapsuleGeometry(0.039, 0.075, 6, 10));
-    const bracerGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.041, 0.055, 12));
-    const pawGeo = trackGeo(new THREE.SphereGeometry(0.046, 12, 10));
-    const toeGeo = trackGeo(new THREE.SphereGeometry(0.016, 8, 8));
-    const padGeo = trackGeo(new THREE.SphereGeometry(0.02, 8, 8));
+    const armGeo = trackGeo(new THREE.CapsuleGeometry(0.044, 0.095, 6, 10));
+    const bracerGeo = trackGeo(new THREE.CylinderGeometry(0.049, 0.045, 0.062, 12));
+    const pawGeo = trackGeo(new THREE.SphereGeometry(0.05, 12, 10));
+    const toeGeo = trackGeo(new THREE.SphereGeometry(0.017, 8, 8));
+    const padGeo = trackGeo(new THREE.SphereGeometry(0.022, 8, 8));
 
     for (const [armGrp, side] of [
       [leftArmGroup, -1],
       [rightArmGroup, 1],
     ] as const) {
       const pivotTilt = new THREE.Group();
-      pivotTilt.rotation.z = side * -0.34;
+      // Positive Z rotates downward -Y vector toward +X (outward on right); negative toward -X (outward on left)
+      pivotTilt.rotation.z = side * 0.56;
+      pivotTilt.rotation.x = -0.12;
       armGrp.add(pivotTilt);
 
       const sleeve = new THREE.Mesh(sleeveGeo, opts.sleeveMat);
-      sleeve.position.set(0, -0.026, 0);
+      sleeve.position.set(0, -0.028, 0);
       sleeve.castShadow = true;
       pivotTilt.add(sleeve);
 
       const cuff = new THREE.Mesh(sleeveCuffGeo, opts.sleeveMat);
-      cuff.position.set(0, -0.058, 0);
+      cuff.position.set(0, -0.062, 0);
       pivotTilt.add(cuff);
 
       const forearm = new THREE.Mesh(armGeo, furMainMat);
-      forearm.position.set(0, -0.095, 0);
+      forearm.position.set(0, -0.108, 0);
       forearm.castShadow = true;
       pivotTilt.add(forearm);
 
       if (opts.hasBracer) {
         const bracer = new THREE.Mesh(bracerGeo, darkLeatherMat);
-        bracer.position.set(0, -0.108, 0);
+        bracer.position.set(0, -0.122, 0);
         bracer.castShadow = true;
         pivotTilt.add(bracer);
       }
 
       const paw = new THREE.Mesh(pawGeo, opts.pawMat);
-      paw.scale.set(1.0, 0.85, 0.92);
-      paw.position.set(0, -0.152, -0.005);
+      paw.scale.set(1.02, 0.88, 0.94);
+      paw.position.set(0, -0.174, -0.005);
       paw.castShadow = true;
       pivotTilt.add(paw);
 
-      for (const tx of [-0.022, 0, 0.022]) {
+      for (const tx of [-0.024, 0, 0.024]) {
         const toe = new THREE.Mesh(toeGeo, opts.pawMat);
-        toe.position.set(tx, -0.172, -0.024);
+        toe.position.set(tx, -0.196, -0.026);
         pivotTilt.add(toe);
       }
 
       if (opts.pinkPads) {
         const pad = new THREE.Mesh(padGeo, pinkMat);
         pad.scale.set(1, 0.85, 0.45);
-        pad.position.set(0, -0.155, -0.042);
+        pad.position.set(0, -0.178, -0.046);
         pivotTilt.add(pad);
       }
     }
@@ -626,8 +628,8 @@ export function buildAnimalCharacterRig(
     buildExplorerBeltAndSatchel(0.184, 0.19, 0.165, { hasCoinPouch: true });
 
     buildAdventurerArms({
-      shoulderX: 0.168,
-      shoulderY: 0.3,
+      shoulderX: 0.185,
+      shoulderY: 0.298,
       sleeveMat: vestMat,
       hasBracer: true,
       pawMat: darkLeatherMat,
@@ -845,13 +847,13 @@ export function buildAnimalCharacterRig(
     underTunic.castShadow = true;
     bodyGroup.add(underTunic);
 
-    // Sculpted Leather Adventurer Jerkin / Vest (colored by Vest swatch!)
+    // Sculpted Open-Front Leather Adventurer Jerkin / Vest over Green Under-Tunic
     const jerkinPts = [
-      new THREE.Vector2(0.001, 0.105),
-      new THREE.Vector2(0.196, 0.11),
-      new THREE.Vector2(0.176, 0.175),
-      new THREE.Vector2(0.172, 0.26),
-      new THREE.Vector2(0.15, 0.325),
+      new THREE.Vector2(0.001, 0.108),
+      new THREE.Vector2(0.194, 0.114),
+      new THREE.Vector2(0.178, 0.178),
+      new THREE.Vector2(0.174, 0.262),
+      new THREE.Vector2(0.152, 0.326),
       new THREE.Vector2(0.001, 0.328),
     ];
     const jerkinGeo = trackGeo(new THREE.LatheGeometry(jerkinPts, 18));
@@ -860,42 +862,174 @@ export function buildAnimalCharacterRig(
     jerkin.receiveShadow = true;
     bodyGroup.add(jerkin);
 
-    // Cream chest fluff + green collar V-peek
-    const chestFluffGeo = trackGeo(new THREE.SphereGeometry(0.068, 12, 10));
+    // Prominent Green Under-Tunic Center Front Panel & Split Hem Peek (clearly distinguishes from Fox!)
+    const centerTunicGeo = trackGeo(new RoundedBoxGeometry(0.068, 0.225, 0.036, 1, 0.01));
+    const centerTunic = new THREE.Mesh(centerTunicGeo, shirtMat);
+    centerTunic.position.set(0, 0.205, -0.17);
+    bodyGroup.add(centerTunic);
+
+    // Cream chest fluff peeking at top of green collar
+    const chestFluffGeo = trackGeo(new THREE.SphereGeometry(0.066, 12, 10));
     const chestFluff = new THREE.Mesh(chestFluffGeo, furAccentMat);
     chestFluff.scale.set(1.05, 0.72, 0.55);
-    chestFluff.position.set(0, 0.315, -0.135);
+    chestFluff.position.set(0, 0.318, -0.14);
     bodyGroup.add(chestFluff);
 
-    // Riveted Shoulder Pauldrons & Horizontal Chest Buckle Straps
-    const pauldronGeo = trackGeo(new RoundedBoxGeometry(0.075, 0.036, 0.115, 2, 0.015));
-    const rivetGeo = trackGeo(new THREE.SphereGeometry(0.008, 6, 6));
+    // Visible Cream/Tan Leather Cross-Stitching down both left & right seams of the leather vest!
+    const stitchMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isTwin ? 0xd8fff9 : 0xe8cfa8,
+        roughness: 0.65,
+      })
+    );
+    const stitchGeo = trackGeo(new THREE.BoxGeometry(0.022, 0.007, 0.012));
+    for (const side of [-1, 1] as const) {
+      for (let k = 0; k < 5; k++) {
+        const sy = 0.292 - k * 0.036;
+        const st1 = new THREE.Mesh(stitchGeo, stitchMat);
+        st1.position.set(side * 0.072, sy, -0.168);
+        st1.rotation.y = -side * 0.38;
+        st1.rotation.z = 0.45;
+        const st2 = new THREE.Mesh(stitchGeo, stitchMat);
+        st2.position.set(side * 0.072, sy, -0.168);
+        st2.rotation.y = -side * 0.38;
+        st2.rotation.z = -0.45;
+        bodyGroup.add(st1, st2);
+      }
+    }
+
+    // Layered Riveted Shoulder Pauldrons with Double Gold Studs
+    const pauldronGeo = trackGeo(new RoundedBoxGeometry(0.084, 0.04, 0.125, 2, 0.016));
+    const rivetGeo = trackGeo(new THREE.SphereGeometry(0.009, 6, 6));
     for (const side of [-1, 1] as const) {
       const pauldron = new THREE.Mesh(pauldronGeo, vestTrimMat);
-      pauldron.position.set(side * 0.138, 0.318, -0.01);
-      pauldron.rotation.z = -side * 0.28;
+      pauldron.position.set(side * 0.145, 0.318, -0.01);
+      pauldron.rotation.z = -side * 0.3;
       pauldron.castShadow = true;
       bodyGroup.add(pauldron);
 
-      const riv = new THREE.Mesh(rivetGeo, goldMat);
-      riv.position.set(side * 0.145, 0.325, -0.05);
-      bodyGroup.add(riv);
+      for (const rz of [-0.045, 0.025]) {
+        const riv = new THREE.Mesh(rivetGeo, goldMat);
+        riv.position.set(side * 0.155, 0.33, rz);
+        bodyGroup.add(riv);
+      }
     }
 
-    const chestStrapGeo = trackGeo(new RoundedBoxGeometry(0.11, 0.018, 0.02, 1, 0.005));
-    const miniBuckleGeo = trackGeo(new RoundedBoxGeometry(0.026, 0.024, 0.024, 1, 0.004));
-    for (const sy of [0.265, 0.22]) {
+    // Twin Horizontal Leather Chest Clasp Straps across the green under-tunic split
+    const chestStrapGeo = trackGeo(new RoundedBoxGeometry(0.118, 0.02, 0.022, 1, 0.006));
+    const miniBuckleGeo = trackGeo(new RoundedBoxGeometry(0.03, 0.026, 0.026, 1, 0.005));
+    for (const sy of [0.272, 0.222]) {
       const cs = new THREE.Mesh(chestStrapGeo, darkLeatherMat);
-      cs.position.set(0, sy, -0.172);
+      cs.position.set(0, sy, -0.184);
       const mb = new THREE.Mesh(miniBuckleGeo, goldMat);
-      mb.position.set(0, sy, -0.175);
+      mb.position.set(0, sy, -0.188);
       bodyGroup.add(cs, mb);
     }
 
-    buildExplorerBeltAndSatchel(0.18, 0.186, 0.162, { hasCompass: true });
+    // Cat's Unique Double-Layered Studded Utility Belt (completely distinct from Fox's belt & satchel!)
+    const catBeltMainGeo = trackGeo(new THREE.CylinderGeometry(0.186, 0.194, 0.046, 20));
+    const catBeltMain = new THREE.Mesh(catBeltMainGeo, darkLeatherMat);
+    catBeltMain.position.set(0, 0.158, 0);
+    catBeltMain.castShadow = true;
+    bodyGroup.add(catBeltMain);
+
+    const catBeltTrimGeo = trackGeo(new THREE.TorusGeometry(0.192, 0.008, 6, 24));
+    catBeltTrimGeo.rotateX(Math.PI / 2);
+    const topTrim = new THREE.Mesh(catBeltTrimGeo, leatherMat);
+    topTrim.position.y = 0.178;
+    const botTrim = new THREE.Mesh(catBeltTrimGeo, leatherMat);
+    botTrim.position.y = 0.138;
+    bodyGroup.add(topTrim, botTrim);
+
+    // Gold-Rimmed Oval Rogue Belt Buckle + Brass Belt Studs
+    const ovalRimGeo = trackGeo(new THREE.TorusGeometry(0.032, 0.009, 8, 18));
+    const ovalRim = new THREE.Mesh(ovalRimGeo, goldMat);
+    ovalRim.scale.set(1.22, 0.88, 1);
+    ovalRim.position.set(0, 0.158, -0.195);
+    const ovalGemGeo = trackGeo(new THREE.SphereGeometry(0.02, 10, 8));
+    const ovalGem = new THREE.Mesh(ovalGemGeo, shirtMat);
+    ovalGem.scale.set(1.15, 0.8, 0.45);
+    ovalGem.position.set(0, 0.158, -0.194);
+    bodyGroup.add(ovalRim, ovalGem);
+
+    for (const studAng of [-0.55, 0.55, -1.15, 1.15, 2.5, -2.5]) {
+      const st = new THREE.Mesh(rivetGeo, goldMat);
+      st.position.set(Math.sin(studAng) * 0.196, 0.158, -Math.cos(studAng) * 0.196);
+      bodyGroup.add(st);
+    }
+
+    // Opposite-Angle Stitched Bandolier Chest Strap
+    const bandolierCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0.115, 0.32, -0.075),
+        new THREE.Vector3(0.015, 0.252, -0.194),
+        new THREE.Vector3(-0.145, 0.165, -0.085),
+        new THREE.Vector3(-0.178, 0.15, 0.045),
+        new THREE.Vector3(-0.01, 0.25, 0.19),
+        new THREE.Vector3(0.115, 0.32, 0.065),
+      ],
+      true
+    );
+    const bandolierGeo = trackGeo(new THREE.TubeGeometry(bandolierCurve, 24, 0.017, 6, true));
+    const bandolier = new THREE.Mesh(bandolierGeo, leatherMat);
+    bandolier.castShadow = true;
+    bodyGroup.add(bandolier);
+
+    // Twin Compact Hip Utility Pouches (left & right)
+    const hipPouchGeo = trackGeo(new RoundedBoxGeometry(0.056, 0.078, 0.082, 2, 0.018));
+    const hipFlapGeo = trackGeo(new RoundedBoxGeometry(0.062, 0.036, 0.086, 2, 0.014));
+    for (const side of [-1, 1] as const) {
+      const pg = new THREE.Group();
+      pg.position.set(side * 0.205, 0.148, -0.01);
+      pg.rotation.z = -side * 0.12;
+      const pb = new THREE.Mesh(hipPouchGeo, leatherMat);
+      pb.castShadow = true;
+      const pf = new THREE.Mesh(hipFlapGeo, darkLeatherMat);
+      pf.position.y = 0.022;
+      const pStud = new THREE.Mesh(rivetGeo, goldMat);
+      pStud.position.set(side * 0.032, 0.008, 0);
+      pg.add(pb, pf, pStud);
+      bodyGroup.add(pg);
+    }
+
+    // Little Corked Glass Adventure Potion Bottle tucked on left hip!
+    const potionGlassMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38d9a9,
+        emissive: 0x12b886,
+        emissiveIntensity: 0.3,
+        roughness: 0.18,
+      })
+    );
+    const bottleGeo = trackGeo(new THREE.SphereGeometry(0.028, 10, 10));
+    const bottle = new THREE.Mesh(bottleGeo, potionGlassMat);
+    bottle.scale.set(0.95, 1.18, 0.95);
+    bottle.position.set(0.175, 0.195, -0.075);
+    const corkGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.01, 0.022, 8));
+    const cork = new THREE.Mesh(corkGeo, stitchMat);
+    cork.position.set(0.175, 0.23, -0.075);
+    bodyGroup.add(bottle, cork);
+
+    // Prominent Gleaming Brass Explorer Compass hanging at front-left hip
+    const compGroup = new THREE.Group();
+    compGroup.position.set(0.098, 0.126, -0.194);
+    compGroup.rotation.y = -0.35;
+    const compRimGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.016, 18));
+    compRimGeo.rotateX(Math.PI / 2);
+    const compRim = new THREE.Mesh(compRimGeo, goldMat);
+    const compFaceGeo = trackGeo(new THREE.CircleGeometry(0.031, 18));
+    const compFace = new THREE.Mesh(compFaceGeo, whiteMat);
+    compFace.position.z = -0.009;
+    compFace.rotation.y = Math.PI;
+    const compNeedleGeo = trackGeo(new THREE.BoxGeometry(0.007, 0.038, 0.004));
+    const compNeedle = new THREE.Mesh(compNeedleGeo, featherTipMat);
+    compNeedle.position.z = -0.011;
+    compNeedle.rotation.z = 0.45;
+    compGroup.add(compRim, compFace, compNeedle);
+    bodyGroup.add(compGroup);
 
     buildAdventurerArms({
-      shoulderX: 0.164,
+      shoulderX: 0.182,
       shoulderY: 0.295,
       sleeveMat: shirtMat,
       hasBracer: true,
@@ -929,22 +1063,53 @@ export function buildAnimalCharacterRig(
       headGroup.add(ct);
     }
 
-    // Tabby Forehead M-Stripes & Side Cheek Stripes
-    const browStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.011, 0.062, 4, 8));
-    for (const sx of [-0.042, 0, 0.042]) {
-      const st = new THREE.Mesh(browStripeGeo, furStripeMat);
-      st.position.set(sx, 0.282, -0.152 + Math.abs(sx) * 0.22);
-      st.rotation.x = 0.58;
-      st.rotation.z = -sx * 3.2;
-      headGroup.add(st);
+    // Bold Tabby Forehead "M" Pattern, Top-Crown Stripes & Cheek Stripes (proud of head surface!)
+    const mMidGeo = trackGeo(new THREE.CapsuleGeometry(0.013, 0.068, 5, 10));
+    const mMid = new THREE.Mesh(mMidGeo, furStripeMat);
+    mMid.position.set(0, 0.285, -0.174);
+    mMid.rotation.x = 0.62;
+    headGroup.add(mMid);
+
+    const mLegGeo = trackGeo(new THREE.CapsuleGeometry(0.012, 0.064, 5, 10));
+    const mArchGeo = trackGeo(new THREE.CapsuleGeometry(0.01, 0.042, 4, 8));
+    for (const side of [-1, 1] as const) {
+      // Outer legs of the "M"
+      const outerLeg = new THREE.Mesh(mLegGeo, furStripeMat);
+      outerLeg.position.set(side * 0.056, 0.278, -0.168);
+      outerLeg.rotation.x = 0.56;
+      outerLeg.rotation.z = side * 0.24;
+      headGroup.add(outerLeg);
+
+      // Diagonal inner V-bars connecting center bar to outer legs to form crisp "M"
+      const innerV = new THREE.Mesh(mArchGeo, furStripeMat);
+      innerV.position.set(side * 0.028, 0.292, -0.166);
+      innerV.rotation.x = 0.68;
+      innerV.rotation.z = -side * 0.52;
+      headGroup.add(innerV);
     }
-    const cheekStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.009, 0.052, 4, 8));
+
+    // 3 Top-Crown Tabby Stripes sweeping over the top of the head (visible from 3/4 and top views!)
+    const crownStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.014, 0.095, 5, 10));
+    for (const [cx, cy, cz, rz] of [
+      [0, 0.365, -0.025, 0],
+      [-0.062, 0.354, -0.02, 0.28],
+      [0.062, 0.354, -0.02, -0.28],
+    ] as const) {
+      const cr = new THREE.Mesh(crownStripeGeo, furStripeMat);
+      cr.position.set(cx, cy, cz);
+      cr.rotation.x = Math.PI / 2 - 0.12;
+      cr.rotation.z = rz;
+      headGroup.add(cr);
+    }
+
+    // Bold Side Cheek Stripes (3 per cheek, sitting cleanly outside the cheek surface)
+    const cheekStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.011, 0.058, 5, 8));
     for (const side of [-1, 1] as const) {
       for (let k = 0; k < 2; k++) {
         const cst = new THREE.Mesh(cheekStripeGeo, furStripeMat);
-        cst.position.set(side * 0.195, 0.165 - k * 0.028, -0.085);
-        cst.rotation.z = Math.PI / 2 - side * 0.15;
-        cst.rotation.y = -side * 0.52;
+        cst.position.set(side * 0.214, 0.168 - k * 0.032, -0.088);
+        cst.rotation.z = Math.PI / 2 - side * 0.14;
+        cst.rotation.y = -side * 0.55;
         headGroup.add(cst);
       }
     }
@@ -1144,7 +1309,7 @@ export function buildAnimalCharacterRig(
     buildExplorerBeltAndSatchel(0.215, 0.22, 0.158);
 
     buildAdventurerArms({
-      shoulderX: 0.186,
+      shoulderX: 0.204,
       shoulderY: 0.295,
       sleeveMat: shirtMat,
       hasBracer: false,
@@ -1768,16 +1933,16 @@ export class CharacterTurntablePreview {
     this.rig.headGroup.rotation.z = Math.sin(this.clockTime * 1.8) * 0.04 + emoteHeadZ;
     this.rig.headGroup.rotation.x = Math.sin(this.clockTime * 2.2) * 0.028;
 
-    // Articulated arm breathing + happy wave on tap
+    // Articulated arm breathing + happy overhead wave on tap (negative Z lifts left arm, positive Z lifts right arm)
     const armBreath = Math.sin(this.clockTime * 2.8 + 0.6) * 0.06;
     if (this.currentAppearance.species === 'cat') {
       // Cat waves left paw (+X) like the Cat concept illustration!
-      this.rig.rightArmGroup.rotation.z = waveAngleZ > 0 ? -waveAngleZ : -armBreath;
-      this.rig.leftArmGroup.rotation.z = armBreath;
+      this.rig.rightArmGroup.rotation.z = waveAngleZ > 0 ? waveAngleZ : armBreath;
+      this.rig.leftArmGroup.rotation.z = -armBreath;
     } else {
       // Fox & Capybara wave right paw (-X) like their concept illustrations!
-      this.rig.leftArmGroup.rotation.z = waveAngleZ > 0 ? waveAngleZ : armBreath;
-      this.rig.rightArmGroup.rotation.z = -armBreath;
+      this.rig.leftArmGroup.rotation.z = waveAngleZ > 0 ? -waveAngleZ : -armBreath;
+      this.rig.rightArmGroup.rotation.z = armBreath;
     }
 
     this.rig.tailGroup.rotation.y =
