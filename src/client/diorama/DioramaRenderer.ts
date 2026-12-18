@@ -184,17 +184,24 @@ interface SignalTileVisual {
 interface SwitchTileVisual {
   x: number;
   y: number;
-  pad: THREE.Mesh;
+  padGroup: THREE.Group;
+  padMat: THREE.MeshStandardMaterial;
+  isPressed: boolean;
+  currentY: number;
+  targetY: number;
+  delayRemaining: number;
 }
 
 interface BridgeTileVisual {
   channel: 1 | 2;
   group: THREE.Group;
   materials: THREE.MeshStandardMaterial[];
+  isOpen: boolean;
   currentY: number;
   targetY: number;
   currentOpacity: number;
   targetOpacity: number;
+  delayRemaining: number;
 }
 
 interface CrumbleTileVisual {
@@ -848,12 +855,15 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 2. Update bridges
+    // 2. Update bridges (wait until after the pressure switch clicks down!)
     for (const bridge of this.bridgeTiles) {
       const open = snapshot.bridgeOpen[bridge.channel];
+      const changed = open !== bridge.isOpen;
+      bridge.isOpen = open;
       bridge.targetY = open ? -0.04 : -0.26;
       bridge.targetOpacity = open ? 1.0 : 0.45;
       if (durationMs <= 0) {
+        bridge.delayRemaining = 0;
         bridge.currentY = bridge.targetY;
         bridge.currentOpacity = bridge.targetOpacity;
         bridge.group.position.y = bridge.currentY;
@@ -861,6 +871,9 @@ export class DioramaRenderer implements IDioramaRenderer {
           mat.transparent = !open;
           mat.opacity = bridge.currentOpacity;
         }
+      } else if (changed) {
+        // Delay bridge rise/drop until after the hero lands and depresses the switch
+        bridge.delayRemaining = Math.min(0.28, (durationMs / 1000) * 0.72) + 0.1;
       }
     }
 
@@ -891,7 +904,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 5. Update switches (depress if any unit or block is standing on them)
+    // 5. Update pressure switches (visibly depress slightly AFTER hero/block lands on tile)
     for (const sw of this.switchTiles) {
       const pressedByPlayer =
         snapshot.player.alive && snapshot.player.x === sw.x && snapshot.player.y === sw.y;
@@ -903,7 +916,22 @@ export class DioramaRenderer implements IDioramaRenderer {
       const pressedByBlock = snapshot.movableBlocks.some(
         (b) => b.x === sw.x && b.y === sw.y
       );
-      sw.pad.position.y = pressedByPlayer || pressedByTwin || pressedByBlock ? 0.022 : 0.045;
+      const nextPressed = pressedByPlayer || pressedByTwin || pressedByBlock;
+      const changed = nextPressed !== sw.isPressed;
+      sw.isPressed = nextPressed;
+      sw.targetY = nextPressed ? 0.036 : 0.095;
+
+      if (durationMs <= 0) {
+        sw.delayRemaining = 0;
+        sw.currentY = sw.targetY;
+        sw.padGroup.position.y = sw.currentY;
+        sw.padMat.emissiveIntensity = nextPressed ? 0.72 : 0.24;
+      } else if (changed) {
+        // Wait until hero/block reaches the switch before pressing down (shorter delay when releasing)
+        sw.delayRemaining = nextPressed
+          ? Math.min(0.18, (durationMs / 1000) * 0.54)
+          : Math.min(0.08, (durationMs / 1000) * 0.25);
+      }
     }
 
     // 6. Trigger bounce pad pulse if a unit leaped off it (two tiles behind target along facing dir)
@@ -1413,32 +1441,107 @@ export class DioramaRenderer implements IDioramaRenderer {
     wz: number,
     channel: 1 | 2
   ): void {
-    const baseGeo = this.trackGeo(new THREE.CylinderGeometry(0.31, 0.35, 0.04, 16));
-    const baseMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x4a4e69, roughness: 0.7 })
-    );
-    const base = new THREE.Mesh(baseGeo, baseMat);
-    base.position.set(wx, 0.02, wz);
-    base.receiveShadow = true;
-    this.worldGroup.add(base);
-
-    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.055, 16));
     const chColor = CHANNEL_COLORS[channel];
+
+    // 1. Heavy beveled iron/stone floor housing frame
+    const housingGeo = this.trackGeo(new RoundedBoxGeometry(0.68, 0.055, 0.68, 2, 0.016));
+    const housingMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x454d5e, roughness: 0.72, metalness: 0.22 })
+    );
+    const housing = new THREE.Mesh(housingGeo, housingMat);
+    housing.position.set(wx, 0.026, wz);
+    housing.receiveShadow = true;
+    housing.castShadow = true;
+    this.worldGroup.add(housing);
+
+    // 2. Dark recessed socket well inside the housing
+    const wellGeo = this.trackGeo(new THREE.BoxGeometry(0.54, 0.022, 0.54));
+    const wellMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.85 })
+    );
+    const well = new THREE.Mesh(wellGeo, wellMat);
+    well.position.set(wx, 0.048, wz);
+    well.receiveShadow = true;
+    this.worldGroup.add(well);
+
+    // 3. Four brass corner rivets on the switch frame
+    const rivetGeo = this.trackGeo(new THREE.CylinderGeometry(0.028, 0.032, 0.018, 8));
+    const rivetMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xd4a84f, roughness: 0.35, metalness: 0.55 })
+    );
+    for (const [rx, rz] of [
+      [-0.27, -0.27],
+      [0.27, -0.27],
+      [-0.27, 0.27],
+      [0.27, 0.27],
+    ]) {
+      const rivet = new THREE.Mesh(rivetGeo, rivetMat);
+      rivet.position.set(wx + rx, 0.058, wz + rz);
+      this.worldGroup.add(rivet);
+    }
+
+    // 4. Spring-loaded raised pressure plate group (visibly descends when stepped on!)
+    const padGroup = new THREE.Group();
+    padGroup.position.set(wx, 0.095, wz);
+
+    // Metallic piston skirt beneath the plate so its travel height reads clearly
+    const skirtGeo = this.trackGeo(new THREE.BoxGeometry(0.41, 0.055, 0.41));
+    const skirtMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x7a8599, roughness: 0.45, metalness: 0.45 })
+    );
+    const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+    skirt.position.y = -0.045;
+    padGroup.add(skirt);
+
+    // Main raised beveled colored pressure plate
+    const padGeo = this.trackGeo(new RoundedBoxGeometry(0.47, 0.072, 0.47, 2, 0.018));
     const padMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: chColor,
         emissive: chColor,
-        emissiveIntensity: 0.38,
-        roughness: 0.3,
+        emissiveIntensity: 0.24,
+        roughness: 0.32,
+        metalness: 0.08,
       })
     );
     const pad = new THREE.Mesh(padGeo, padMat);
-    pad.position.set(wx, 0.045, wz);
     pad.castShadow = true;
     pad.receiveShadow = true;
-    this.worldGroup.add(pad);
+    padGroup.add(pad);
 
-    this.switchTiles.push({ x, y, pad });
+    // Crisp recessed inner bezel + raised center diamond switch icon on top
+    const iconMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf4fbff,
+        emissive: chColor,
+        emissiveIntensity: 0.35,
+        roughness: 0.28,
+      })
+    );
+    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.125, 0.16, 4));
+    ringGeo.rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, iconMat);
+    ring.position.y = 0.038;
+    padGroup.add(ring);
+
+    const centerDotGeo = this.trackGeo(new THREE.BoxGeometry(0.09, 0.014, 0.09));
+    const centerDot = new THREE.Mesh(centerDotGeo, iconMat);
+    centerDot.rotation.y = Math.PI / 4;
+    centerDot.position.y = 0.039;
+    padGroup.add(centerDot);
+
+    this.worldGroup.add(padGroup);
+
+    this.switchTiles.push({
+      x,
+      y,
+      padGroup,
+      padMat,
+      isPressed: false,
+      currentY: 0.095,
+      targetY: 0.095,
+      delayRemaining: 0,
+    });
   }
 
   private buildBridgeTile(channel: 1 | 2, wx: number, wz: number): void {
@@ -1488,10 +1591,12 @@ export class DioramaRenderer implements IDioramaRenderer {
       channel,
       group,
       materials: [plankMat, railMat],
+      isOpen: true,
       currentY: -0.04,
       targetY: -0.04,
       currentOpacity: 1,
       targetOpacity: 1,
+      delayRemaining: 0,
     };
     this.bridgeTiles.push(bridgeVisual);
     this.bridgeDeckHolders.push({ bridge: bridgeVisual, fallbackPlanks });
@@ -3628,9 +3733,25 @@ export class DioramaRenderer implements IDioramaRenderer {
       t = this.transitionElapsed;
     }
 
-    // 7. Bridges smooth animate
+    // 7. Pressure switches smooth mechanical descent & glow + delayed bridge activation
     const envLerp = 1 - Math.exp(-dt * 12);
+    const switchLerp = 1 - Math.exp(-dt * 20);
+    for (const sw of this.switchTiles) {
+      if (sw.delayRemaining > 0) {
+        sw.delayRemaining = Math.max(0, sw.delayRemaining - dt);
+        continue;
+      }
+      sw.currentY += (sw.targetY - sw.currentY) * switchLerp;
+      sw.padGroup.position.y = sw.currentY;
+      const targetGlow = sw.isPressed ? 0.72 : 0.24;
+      sw.padMat.emissiveIntensity += (targetGlow - sw.padMat.emissiveIntensity) * switchLerp;
+    }
+
     for (const bridge of this.bridgeTiles) {
+      if (bridge.delayRemaining > 0) {
+        bridge.delayRemaining = Math.max(0, bridge.delayRemaining - dt);
+        continue;
+      }
       bridge.currentY += (bridge.targetY - bridge.currentY) * envLerp;
       bridge.currentOpacity += (bridge.targetOpacity - bridge.currentOpacity) * envLerp;
       bridge.group.position.y = bridge.currentY;
