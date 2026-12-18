@@ -1,0 +1,2081 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {
+  BiomeTheme,
+  Direction,
+  LevelDef,
+  Point,
+  SignalColor,
+  SimulationSnapshot,
+  UnitState,
+} from '../../core/types';
+import {
+  CharacterAppearance,
+  DEFAULT_APPEARANCES,
+  IDioramaRenderer,
+} from '../types';
+import { AnimalRigResult, buildAnimalCharacterRig } from './CharacterModels';
+
+type CameraMode = 'angled' | 'straight';
+
+interface BiomePalette {
+  sky: number;
+  fog: number;
+  water: number;
+  waterEmissive: number;
+  paver: number;
+  cliff: number;
+  accent: number;
+  foam: number;
+  sunColor: number;
+  hemiSky: number;
+  hemiGround: number;
+}
+
+const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
+  meadow: {
+    sky: 0xc2f0ff,
+    fog: 0xc2f0ff,
+    water: 0x3bc9d6,
+    waterEmissive: 0x0b4f5c,
+    paver: 0xf4e3c1,
+    cliff: 0xc99c6b,
+    accent: 0x6bcb77,
+    foam: 0xe0fbfc,
+    sunColor: 0xfff5d6,
+    hemiSky: 0xebfbff,
+    hemiGround: 0x8ad892,
+  },
+  lagoon: {
+    sky: 0xc9f8f4,
+    fog: 0xc9f8f4,
+    water: 0x2ec4b6,
+    waterEmissive: 0x0a4b47,
+    paver: 0xf7ede2,
+    cliff: 0xd4a48e,
+    accent: 0x80ed99,
+    foam: 0xe8ffff,
+    sunColor: 0xfff7e6,
+    hemiSky: 0xeafffc,
+    hemiGround: 0x97e6b2,
+  },
+  autumn: {
+    sky: 0xd8f1ff,
+    fog: 0xd8f1ff,
+    water: 0x4ea8de,
+    waterEmissive: 0x123e66,
+    paver: 0xf6d8ae,
+    cliff: 0xc27b4f,
+    accent: 0xff9f1c,
+    foam: 0xe8f7ff,
+    sunColor: 0xffefd2,
+    hemiSky: 0xfff4de,
+    hemiGround: 0xe6a876,
+  },
+  crystal: {
+    sky: 0xdfe8ff,
+    fog: 0xdfe8ff,
+    water: 0x5e81f4,
+    waterEmissive: 0x1e2c70,
+    paver: 0xeef2ff,
+    cliff: 0x9ba5d9,
+    accent: 0xc77dff,
+    foam: 0xf0f6ff,
+    sunColor: 0xf8f3ff,
+    hemiSky: 0xf2f5ff,
+    hemiGround: 0xb7c2ff,
+  },
+};
+
+const SIGNAL_COLORS: Record<SignalColor, number> = {
+  amber: 0xffb703,
+  coral: 0xff5d8f,
+  sky: 0x00b4d8,
+};
+
+const CHANNEL_COLORS: Record<1 | 2, number> = {
+  1: 0x2ec4b6,
+  2: 0x9b5de5,
+};
+
+const PORTAL_COLORS: Record<'A' | 'B', number> = {
+  A: 0x2ec4b6,
+  B: 0x9b5de5,
+};
+
+const CAMERA_PARAMS: Record<CameraMode, { yaw: number; pitch: number }> = {
+  angled: { yaw: Math.PI / 6, pitch: (52 * Math.PI) / 180 },
+  straight: { yaw: 0, pitch: (58 * Math.PI) / 180 },
+};
+
+const DEFAULT_HALF_H = 4.95;
+const MIN_HALF_H = 2.8;
+const MAX_HALF_H = 7.5;
+const DOCK_FRAMING_OFFSET = 0.85;
+const WALK_BOUNDS_PAD = 1.2;
+
+interface SignalTileVisual {
+  x: number;
+  y: number;
+  meshes: Record<SignalColor, THREE.Object3D>;
+}
+
+interface SwitchTileVisual {
+  x: number;
+  y: number;
+  pad: THREE.Mesh;
+}
+
+interface BridgeTileVisual {
+  channel: 1 | 2;
+  group: THREE.Group;
+  materials: THREE.MeshStandardMaterial[];
+  currentY: number;
+  targetY: number;
+  currentOpacity: number;
+  targetOpacity: number;
+}
+
+interface CrumbleTileVisual {
+  x: number;
+  y: number;
+  group: THREE.Group;
+  materials: THREE.MeshStandardMaterial[];
+  crumbled: boolean;
+  currentY: number;
+  currentScale: number;
+}
+
+interface BounceTileVisual {
+  x: number;
+  y: number;
+  springGroup: THREE.Group;
+  bouncePulse: number;
+}
+
+interface PortalTileVisual {
+  ring: THREE.Object3D;
+}
+
+interface UnitRig {
+  root: THREE.Group;
+  visual: THREE.Group;
+  animal: AnimalRigResult;
+  isTwin: boolean;
+  currentX: number;
+  currentZ: number;
+  currentY: number;
+  currentYaw: number;
+  fromX: number;
+  fromZ: number;
+  fromBaseY: number;
+  fromYaw: number;
+  targetX: number;
+  targetZ: number;
+  targetYaw: number;
+  pathPoints: { x: number; z: number }[] | null;
+  leaped: boolean;
+  teleported: boolean;
+  bonkedWall: boolean;
+  alive: boolean;
+  reachedGoal: boolean;
+}
+
+interface BlockVisual {
+  group: THREE.Group;
+  fromX: number;
+  fromZ: number;
+  targetX: number;
+  targetZ: number;
+  currentX: number;
+  currentZ: number;
+}
+
+function easeOutCubic(t: number): number {
+  const inv = 1 - t;
+  return 1 - inv * inv * inv;
+}
+
+function easeInOutQuad(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+function dirToYaw(dir: Direction): number {
+  switch (dir) {
+    case 0:
+      return 0; // North (-Z)
+    case 1:
+      return -Math.PI / 2; // East (+X)
+    case 2:
+      return Math.PI; // South (+Z)
+    case 3:
+      return Math.PI / 2; // West (-X)
+  }
+}
+
+function shortestAngleDiff(from: number, to: number): number {
+  let diff = (to - from) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+function dirOffset(dir: Direction): { dx: number; dz: number } {
+  switch (dir) {
+    case 0:
+      return { dx: 0, dz: -1 };
+    case 1:
+      return { dx: 1, dz: 0 };
+    case 2:
+      return { dx: 0, dz: 1 };
+    case 3:
+      return { dx: -1, dz: 0 };
+  }
+}
+
+export class DioramaRenderer implements IDioramaRenderer {
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.OrthographicCamera;
+  private hemiLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+  private waterMesh: THREE.Mesh;
+  private waterMat: THREE.MeshStandardMaterial;
+
+  private worldGroup: THREE.Group;
+  private foamGroup: THREE.Group;
+  private foamMat: THREE.MeshStandardMaterial;
+
+  // Shared biome-linked materials for level geometry
+  private paverMat: THREE.MeshStandardMaterial;
+  private cliffMat: THREE.MeshStandardMaterial;
+  private accentMat: THREE.MeshStandardMaterial;
+
+  private currentBiome: BiomeTheme = 'meadow';
+  private cameraMode: CameraMode = 'angled';
+  private currentYaw = CAMERA_PARAMS.angled.yaw;
+  private currentPitch = CAMERA_PARAMS.angled.pitch;
+  private currentOrthoHalfH = DEFAULT_HALF_H;
+  private targetOrthoHalfH = DEFAULT_HALF_H;
+  private readonly cameraDistance = 24;
+
+  // Camera focus, walkable bounds & touch/mouse pan/zoom state
+  private focusTarget: { x: number; z: number } = { x: 0, z: 0 };
+  private currentFocus: { x: number; z: number } = { x: 0, z: 0 };
+  private walkBounds: { minX: number; maxX: number; minZ: number; maxZ: number } = {
+    minX: -3,
+    maxX: 3,
+    minZ: -3,
+    maxZ: 3,
+  };
+  private isUserPanning = false;
+  private introGlideTimer: number | null = null;
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist: number | null = null;
+
+  private levelWidth = 5;
+  private levelHeight = 5;
+  private currentLevel: LevelDef | null = null;
+
+  // Dynamic level elements
+  private signalTiles: SignalTileVisual[] = [];
+  private switchTiles: SwitchTileVisual[] = [];
+  private bridgeTiles: BridgeTileVisual[] = [];
+  private crumbleTiles: CrumbleTileVisual[] = [];
+  private bounceTiles: BounceTileVisual[] = [];
+  private portalTiles: PortalTileVisual[] = [];
+  private goalCrystals: THREE.Object3D[] = [];
+  private goalPositions: Point[] = [];
+  private bonusGroup: THREE.Group | null = null;
+  private bonusScale = 1;
+  private bonusTargetScale = 1;
+
+  private playerRig: UnitRig | null = null;
+  private twinRig: UnitRig | null = null;
+  private playerAppearance: CharacterAppearance = { ...DEFAULT_APPEARANCES[0] };
+  private blockVisuals: BlockVisual[] = [];
+
+  // Animation state
+  private transitionElapsed = 1;
+  private transitionDuration = 0;
+  private gameStatus: SimulationSnapshot['status'] = 'idle';
+  private clockTime = 0;
+  private lastFrameMs = 0;
+  private rafId: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private disposed = false;
+
+  // Track per-level disposables separately from persistent ones
+  private levelGeometries: THREE.BufferGeometry[] = [];
+  private levelMaterials: THREE.Material[] = [];
+
+  constructor(private container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.touchAction = 'none';
+    this.container.appendChild(this.renderer.domElement);
+
+    const palette = BIOME_PALETTES[this.currentBiome];
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(palette.sky);
+    this.scene.fog = new THREE.Fog(palette.fog, 32, 85);
+
+    this.camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+
+    // Lighting: bright hemisphere + warm shadow-casting sun
+    this.hemiLight = new THREE.HemisphereLight(
+      palette.hemiSky,
+      palette.hemiGround,
+      0.95
+    );
+    this.hemiLight.position.set(0, 15, 0);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(palette.sunColor, 1.85);
+    this.sunLight.position.set(7.5, 13.5, 8.5);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 38;
+    const shadowBound = 10;
+    this.sunLight.shadow.camera.left = -shadowBound;
+    this.sunLight.shadow.camera.right = shadowBound;
+    this.sunLight.shadow.camera.top = shadowBound;
+    this.sunLight.shadow.camera.bottom = -shadowBound;
+    this.sunLight.shadow.bias = -0.0006;
+    this.sunLight.shadow.normalBias = 0.025;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    // Biome-linked materials
+    this.waterMat = new THREE.MeshStandardMaterial({
+      color: palette.water,
+      emissive: palette.waterEmissive,
+      emissiveIntensity: 0.22,
+      roughness: 0.22,
+      metalness: 0.05,
+    });
+    this.paverMat = new THREE.MeshStandardMaterial({
+      color: palette.paver,
+      roughness: 0.72,
+      metalness: 0.02,
+    });
+    this.cliffMat = new THREE.MeshStandardMaterial({
+      color: palette.cliff,
+      roughness: 0.85,
+      metalness: 0.02,
+    });
+    this.accentMat = new THREE.MeshStandardMaterial({
+      color: palette.accent,
+      roughness: 0.65,
+      metalness: 0.02,
+    });
+    this.foamMat = new THREE.MeshStandardMaterial({
+      color: palette.foam,
+      emissive: palette.foam,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+      transparent: true,
+      opacity: 0.88,
+    });
+
+    // Large calm water plane below the floating island
+    const waterGeo = new THREE.PlaneGeometry(140, 140);
+    waterGeo.rotateX(-Math.PI / 2);
+    this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
+    this.waterMesh.position.y = -0.18;
+    this.waterMesh.receiveShadow = true;
+    this.scene.add(this.waterMesh);
+
+    this.worldGroup = new THREE.Group();
+    this.scene.add(this.worldGroup);
+
+    this.foamGroup = new THREE.Group();
+    this.worldGroup.add(this.foamGroup);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        if (!this.disposed) this.resize();
+      });
+      this.resizeObserver.observe(this.container);
+    }
+
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('pointermove', this.onPointerMove);
+    dom.addEventListener('pointerup', this.onPointerUp);
+    dom.addEventListener('pointercancel', this.onPointerUp);
+    dom.addEventListener('wheel', this.onWheel, { passive: false });
+
+    this.resize();
+    this.updateCameraTransform(true);
+
+    this.lastFrameMs = performance.now();
+    this.startLoop();
+  }
+
+  public setPlayerAppearance(appearance: CharacterAppearance): void {
+    this.playerAppearance = { ...appearance };
+    if (this.playerRig) {
+      this.replaceRigAppearance(this.playerRig);
+    }
+    if (this.twinRig) {
+      this.replaceRigAppearance(this.twinRig);
+    }
+  }
+
+  public setCameraMode(mode: CameraMode): void {
+    if (this.cameraMode === mode) return;
+    this.cameraMode = mode;
+  }
+
+  public recenterOnPlayer(): void {
+    this.cancelIntroGlide();
+    this.isUserPanning = false;
+    this.targetOrthoHalfH = DEFAULT_HALF_H;
+    if (this.playerRig) {
+      this.focusTarget = this.clampFocus(
+        this.playerRig.currentX,
+        this.playerRig.currentZ
+      );
+    }
+  }
+
+  public getCameraMode(): CameraMode {
+    return this.cameraMode;
+  }
+
+  public setBiome(biome: BiomeTheme): void {
+    this.currentBiome = biome;
+    const p = BIOME_PALETTES[biome];
+
+    this.scene.background = new THREE.Color(p.sky);
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.color.setHex(p.fog);
+    }
+    this.waterMat.color.setHex(p.water);
+    this.waterMat.emissive.setHex(p.waterEmissive);
+    this.paverMat.color.setHex(p.paver);
+    this.cliffMat.color.setHex(p.cliff);
+    this.accentMat.color.setHex(p.accent);
+    this.foamMat.color.setHex(p.foam);
+    this.foamMat.emissive.setHex(p.foam);
+    this.sunLight.color.setHex(p.sunColor);
+    this.hemiLight.color.setHex(p.hemiSky);
+    this.hemiLight.groundColor.setHex(p.hemiGround);
+  }
+
+  public resize(): void {
+    if (this.disposed) return;
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(width, height, false);
+    this.applyCameraProjection(width / height, this.currentOrthoHalfH);
+  }
+
+  public loadLevel(level: LevelDef, initialSnapshot: SimulationSnapshot): void {
+    this.clearLevel();
+    this.currentLevel = level;
+    this.levelWidth = level.width;
+    this.levelHeight = level.height;
+    this.setBiome(level.biome);
+
+    // Adjust shadow frustum to comfortably cover the visible island area around currentFocus
+    const shadowBound = Math.max(10, Math.max(level.width, level.height) * 0.65 + 2.5);
+    this.sunLight.shadow.camera.left = -shadowBound;
+    this.sunLight.shadow.camera.right = shadowBound;
+    this.sunLight.shadow.camera.top = shadowBound;
+    this.sunLight.shadow.camera.bottom = -shadowBound;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+
+    // Shared per-level geometries
+    const paverGeo = this.trackGeo(new RoundedBoxGeometry(0.94, 0.24, 0.94, 2, 0.035));
+    const cliffGeo = this.trackGeo(new THREE.BoxGeometry(1.0, 0.55, 1.0));
+    const wallCurbGeo = this.trackGeo(new RoundedBoxGeometry(0.84, 0.26, 0.84, 2, 0.06));
+    const wallMossGeo = this.trackGeo(new RoundedBoxGeometry(0.76, 0.12, 0.76, 2, 0.05));
+    const wallCurbMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xa6a29a, roughness: 0.82 })
+    );
+
+    const slidePaverGeo = this.trackGeo(new RoundedBoxGeometry(0.94, 0.24, 0.94, 2, 0.04));
+    const slideMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xa8e0ff,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.18,
+        roughness: 0.14,
+        metalness: 0.12,
+      })
+    );
+    const slideChevronMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf0fbff,
+        emissive: 0xe0f7ff,
+        emissiveIntensity: 0.35,
+        roughness: 0.2,
+      })
+    );
+
+    const foamEdgeGeo = this.trackGeo(new RoundedBoxGeometry(0.98, 0.045, 0.14, 1, 0.02));
+    const foamCornerGeo = this.trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.045, 8));
+
+    this.goalPositions = [];
+    let minWalkX = Infinity;
+    let maxWalkX = -Infinity;
+    let minWalkZ = Infinity;
+    let maxWalkZ = -Infinity;
+
+    for (let y = 0; y < level.height; y++) {
+      for (let x = 0; x < level.width; x++) {
+        const tile = level.grid[y][x];
+        const wx = this.gridToWorldX(x);
+        const wz = this.gridToWorldZ(y);
+
+        if (tile.kind !== 'water' || Boolean(tile.bridgeChannel)) {
+          if (wx < minWalkX) minWalkX = wx;
+          if (wx > maxWalkX) maxWalkX = wx;
+          if (wz < minWalkZ) minWalkZ = wz;
+          if (wz > maxWalkZ) maxWalkZ = wz;
+        }
+
+        if (tile.kind === 'water') {
+          continue;
+        }
+
+        if (tile.bridgeChannel !== undefined) {
+          this.buildBridgeTile(tile.bridgeChannel, wx, wz);
+        } else if (tile.kind === 'crumble') {
+          this.buildCrumbleTile(x, y, wx, wz, paverGeo);
+        } else {
+          // Solid cliff foundation slab
+          const cliffMesh = new THREE.Mesh(cliffGeo, this.cliffMat);
+          cliffMesh.position.set(wx, -0.415, wz);
+          cliffMesh.receiveShadow = true;
+          cliffMesh.castShadow = true;
+          this.worldGroup.add(cliffMesh);
+
+          // Top paver
+          if (tile.kind === 'slide') {
+            const slideMesh = new THREE.Mesh(slidePaverGeo, slideMat);
+            slideMesh.position.set(wx, -0.12, wz);
+            slideMesh.receiveShadow = true;
+            slideMesh.castShadow = true;
+            this.worldGroup.add(slideMesh);
+            this.addSlideSheen(wx, wz, slideChevronMat);
+          } else {
+            const paverMesh = new THREE.Mesh(paverGeo, this.paverMat);
+            paverMesh.position.set(wx, -0.12, wz);
+            paverMesh.receiveShadow = true;
+            paverMesh.castShadow = true;
+            this.worldGroup.add(paverMesh);
+          }
+
+          if (tile.kind === 'wall') {
+            const curb = new THREE.Mesh(wallCurbGeo, wallCurbMat);
+            curb.position.set(wx, 0.13, wz);
+            curb.castShadow = true;
+            curb.receiveShadow = true;
+            this.worldGroup.add(curb);
+
+            const mossCap = new THREE.Mesh(wallMossGeo, this.accentMat);
+            mossCap.position.set(wx, 0.3, wz);
+            mossCap.castShadow = true;
+            mossCap.receiveShadow = true;
+            this.worldGroup.add(mossCap);
+          } else if (tile.kind === 'goal') {
+            this.goalPositions.push({ x, y });
+            this.buildGoalShrine(wx, wz);
+          } else if (tile.kind === 'bounce') {
+            this.buildBouncePad(x, y, wx, wz);
+          }
+        }
+
+        // Shoreline foam around solid non-water, non-bridge tiles adjacent to water/bridge/edge
+        if (tile.bridgeChannel === undefined) {
+          this.addShorelineFoam(level, x, y, wx, wz, foamEdgeGeo, foamCornerGeo);
+        }
+
+        // Overlays: signals, switches, portals
+        if (tile.signal !== undefined || initialSnapshot.tileStates[y]?.[x]?.signal !== undefined) {
+          this.buildSignalRune(x, y, wx, wz, Boolean(tile.autoFlipSignal));
+        }
+
+        if (tile.switchChannel !== undefined) {
+          this.buildSwitchButton(x, y, wx, wz, tile.switchChannel);
+        }
+
+        if (tile.portalId !== undefined) {
+          this.buildPortalPad(wx, wz, tile.portalId);
+        }
+      }
+    }
+
+    if (!Number.isFinite(minWalkX)) {
+      minWalkX = -level.width / 2;
+      maxWalkX = level.width / 2;
+      minWalkZ = -level.height / 2;
+      maxWalkZ = level.height / 2;
+    }
+    this.walkBounds = {
+      minX: minWalkX - WALK_BOUNDS_PAD,
+      maxX: maxWalkX + WALK_BOUNDS_PAD,
+      minZ: minWalkZ - WALK_BOUNDS_PAD,
+      maxZ: maxWalkZ + WALK_BOUNDS_PAD,
+    };
+
+    // Optional bonus gem
+    if (level.bonusItem) {
+      this.buildBonusGem(level.bonusItem);
+    }
+
+    // Pushable stone blocks
+    for (const pt of initialSnapshot.movableBlocks) {
+      this.buildMovableBlock(pt);
+    }
+
+    // Player and optional twin Explorers
+    this.playerRig = this.createUnitRig('player', initialSnapshot.player);
+    this.worldGroup.add(this.playerRig.root);
+
+    if (initialSnapshot.twin) {
+      this.twinRig = this.createUnitRig('twin', initialSnapshot.twin);
+      this.worldGroup.add(this.twinRig.root);
+    }
+
+    // Apply initial snapshot instantaneously first so rigs are positioned
+    this.applySnapshot(initialSnapshot, 0);
+
+    // Consistent cozy zoom + smart intro focus (Goal Shrine peek on larger islands)
+    const px = this.gridToWorldX(initialSnapshot.player.x);
+    const pz = this.gridToWorldZ(initialSnapshot.player.y);
+    const firstGoal = this.goalPositions[0];
+    const gx = firstGoal ? this.gridToWorldX(firstGoal.x) : px;
+    const gz = firstGoal ? this.gridToWorldZ(firstGoal.y) : pz;
+
+    this.targetOrthoHalfH = DEFAULT_HALF_H;
+    this.currentOrthoHalfH = DEFAULT_HALF_H;
+    this.isUserPanning = false;
+    this.cancelIntroGlide();
+
+    if (firstGoal && Math.hypot(px - gx, pz - gz) > 2.8) {
+      this.currentFocus = { x: gx, z: gz };
+      this.focusTarget = { x: gx, z: gz };
+      this.introGlideTimer = window.setTimeout(() => {
+        this.introGlideTimer = null;
+        if (!this.disposed && !this.isUserPanning) {
+          this.focusTarget = this.clampFocus(px, pz);
+        }
+      }, 650);
+    } else {
+      this.currentFocus = { x: px, z: pz };
+      this.focusTarget = { x: px, z: pz };
+    }
+
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.applyCameraProjection(width / height, this.currentOrthoHalfH);
+    this.updateCameraTransform(true);
+  }
+
+  public applySnapshot(snapshot: SimulationSnapshot, durationMs: number): void {
+    this.gameStatus = snapshot.status;
+
+    // 1. Update floor signals immediately from dynamic state
+    for (const sig of this.signalTiles) {
+      const dynSignal =
+        snapshot.tileStates[sig.y]?.[sig.x]?.signal ??
+        this.currentLevel?.grid[sig.y]?.[sig.x]?.signal;
+      for (const color of ['amber', 'coral', 'sky'] as SignalColor[]) {
+        sig.meshes[color].visible = dynSignal === color;
+      }
+    }
+
+    // 2. Update bridges
+    for (const bridge of this.bridgeTiles) {
+      const open = snapshot.bridgeOpen[bridge.channel];
+      bridge.targetY = open ? -0.04 : -0.26;
+      bridge.targetOpacity = open ? 1.0 : 0.45;
+      if (durationMs <= 0) {
+        bridge.currentY = bridge.targetY;
+        bridge.currentOpacity = bridge.targetOpacity;
+        bridge.group.position.y = bridge.currentY;
+        for (const mat of bridge.materials) {
+          mat.transparent = !open;
+          mat.opacity = bridge.currentOpacity;
+        }
+      }
+    }
+
+    // 3. Update crumble tiles
+    for (const crumble of this.crumbleTiles) {
+      const crumbled = Boolean(snapshot.tileStates[crumble.y]?.[crumble.x]?.crumbled);
+      crumble.crumbled = crumbled;
+      if (durationMs <= 0) {
+        crumble.currentY = crumbled ? -0.68 : 0;
+        crumble.currentScale = crumbled ? 0.65 : 1;
+        crumble.group.position.y = crumble.currentY;
+        crumble.group.scale.setScalar(crumble.currentScale);
+        crumble.group.visible = !crumbled;
+      } else if (!crumbled) {
+        crumble.group.visible = true;
+      }
+    }
+
+    // 4. Update bonus item
+    if (this.bonusGroup) {
+      this.bonusTargetScale = snapshot.bonusCollected ? 0 : 1;
+      if (durationMs <= 0) {
+        this.bonusScale = this.bonusTargetScale;
+        this.bonusGroup.scale.setScalar(this.bonusScale);
+        this.bonusGroup.visible = this.bonusScale > 0.01;
+      } else if (this.bonusTargetScale > 0) {
+        this.bonusGroup.visible = true;
+      }
+    }
+
+    // 5. Update switches (depress if any unit or block is standing on them)
+    for (const sw of this.switchTiles) {
+      const pressedByPlayer =
+        snapshot.player.alive && snapshot.player.x === sw.x && snapshot.player.y === sw.y;
+      const pressedByTwin =
+        snapshot.twin !== undefined &&
+        snapshot.twin.alive &&
+        snapshot.twin.x === sw.x &&
+        snapshot.twin.y === sw.y;
+      const pressedByBlock = snapshot.movableBlocks.some(
+        (b) => b.x === sw.x && b.y === sw.y
+      );
+      sw.pad.position.y = pressedByPlayer || pressedByTwin || pressedByBlock ? 0.022 : 0.045;
+    }
+
+    // 6. Trigger bounce pad pulse if a unit leaped off it (two tiles behind target along facing dir)
+    for (const bTile of this.bounceTiles) {
+      const checkBounceFrom = (unit: UnitState | undefined) => {
+        if (!unit?.leaped) return false;
+        const { dx, dz } = dirOffset(unit.dir);
+        return unit.x - dx * 2 === bTile.x && unit.y - dz * 2 === bTile.y;
+      };
+      if (checkBounceFrom(snapshot.player) || checkBounceFrom(snapshot.twin)) {
+        bTile.bouncePulse = 1;
+      }
+    }
+
+    // 7. Movable blocks
+    for (let i = 0; i < this.blockVisuals.length; i++) {
+      const block = this.blockVisuals[i];
+      const pt = snapshot.movableBlocks[i];
+      if (!pt) continue;
+      block.fromX = block.currentX;
+      block.fromZ = block.currentZ;
+      block.targetX = this.gridToWorldX(pt.x);
+      block.targetZ = this.gridToWorldZ(pt.y);
+      if (durationMs <= 0) {
+        block.currentX = block.targetX;
+        block.currentZ = block.targetZ;
+        block.group.position.set(block.currentX, 0.275, block.currentZ);
+      }
+    }
+
+    // 8. Units
+    if (this.playerRig) {
+      this.prepareUnitTransition(this.playerRig, snapshot.player, durationMs);
+      if (snapshot.tick > 0) {
+        this.cancelIntroGlide();
+        this.isUserPanning = false;
+        this.focusTarget = this.clampFocus(
+          this.playerRig.targetX,
+          this.playerRig.targetZ
+        );
+      }
+    }
+    if (this.twinRig) {
+      if (snapshot.twin) {
+        this.twinRig.root.visible = true;
+        this.prepareUnitTransition(this.twinRig, snapshot.twin, durationMs);
+      } else {
+        this.twinRig.root.visible = false;
+      }
+    }
+
+    if (durationMs <= 0) {
+      this.transitionDuration = 0;
+      this.transitionElapsed = 1;
+    } else {
+      this.transitionDuration = durationMs / 1000;
+      this.transitionElapsed = 0;
+    }
+  }
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointerdown', this.onPointerDown);
+    dom.removeEventListener('pointermove', this.onPointerMove);
+    dom.removeEventListener('pointerup', this.onPointerUp);
+    dom.removeEventListener('pointercancel', this.onPointerUp);
+    dom.removeEventListener('wheel', this.onWheel);
+    this.activePointers.clear();
+
+    this.clearLevel();
+
+    this.waterMesh.geometry.dispose();
+    this.waterMat.dispose();
+    this.paverMat.dispose();
+    this.cliffMat.dispose();
+    this.accentMat.dispose();
+    this.foamMat.dispose();
+
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Level Cleanup & Geometry Builders
+  // ---------------------------------------------------------------------------
+
+  private clearLevel(): void {
+    this.cancelIntroGlide();
+
+    while (this.worldGroup.children.length > 0) {
+      const child = this.worldGroup.children[0];
+      this.worldGroup.remove(child);
+    }
+    while (this.foamGroup.children.length > 0) {
+      this.foamGroup.remove(this.foamGroup.children[0]);
+    }
+    this.worldGroup.add(this.foamGroup);
+
+    this.playerRig?.animal.dispose();
+    this.twinRig?.animal.dispose();
+
+    for (const g of this.levelGeometries) g.dispose();
+    for (const m of this.levelMaterials) m.dispose();
+    this.levelGeometries = [];
+    this.levelMaterials = [];
+
+    this.signalTiles = [];
+    this.switchTiles = [];
+    this.bridgeTiles = [];
+    this.crumbleTiles = [];
+    this.bounceTiles = [];
+    this.portalTiles = [];
+    this.goalCrystals = [];
+    this.goalPositions = [];
+    this.bonusGroup = null;
+    this.playerRig = null;
+    this.twinRig = null;
+    this.blockVisuals = [];
+  }
+
+  private trackGeo<T extends THREE.BufferGeometry>(geo: T): T {
+    this.levelGeometries.push(geo);
+    return geo;
+  }
+
+  private trackMat<T extends THREE.Material>(mat: T): T {
+    this.levelMaterials.push(mat);
+    return mat;
+  }
+
+  private gridToWorldX(x: number): number {
+    return x - (this.levelWidth - 1) / 2;
+  }
+
+  private gridToWorldZ(y: number): number {
+    return y - (this.levelHeight - 1) / 2;
+  }
+
+  private addShorelineFoam(
+    level: LevelDef,
+    x: number,
+    y: number,
+    wx: number,
+    wz: number,
+    edgeGeo: THREE.BufferGeometry,
+    cornerGeo: THREE.BufferGeometry
+  ): void {
+    const isWaterLike = (nx: number, ny: number): boolean => {
+      if (nx < 0 || ny < 0 || nx >= level.width || ny >= level.height) return true;
+      const t = level.grid[ny][nx];
+      return t.kind === 'water' || t.bridgeChannel !== undefined;
+    };
+
+    const nWater = isWaterLike(x, y - 1);
+    const eWater = isWaterLike(x + 1, y);
+    const sWater = isWaterLike(x, y + 1);
+    const wWater = isWaterLike(x - 1, y);
+
+    const foamY = -0.15;
+    const offset = 0.52;
+
+    if (nWater) {
+      const m = new THREE.Mesh(edgeGeo, this.foamMat);
+      m.position.set(wx, foamY, wz - offset);
+      this.foamGroup.add(m);
+    }
+    if (sWater) {
+      const m = new THREE.Mesh(edgeGeo, this.foamMat);
+      m.position.set(wx, foamY, wz + offset);
+      this.foamGroup.add(m);
+    }
+    if (eWater) {
+      const m = new THREE.Mesh(edgeGeo, this.foamMat);
+      m.rotation.y = Math.PI / 2;
+      m.position.set(wx + offset, foamY, wz);
+      this.foamGroup.add(m);
+    }
+    if (wWater) {
+      const m = new THREE.Mesh(edgeGeo, this.foamMat);
+      m.rotation.y = Math.PI / 2;
+      m.position.set(wx - offset, foamY, wz);
+      this.foamGroup.add(m);
+    }
+
+    const addCorner = (cx: number, cz: number) => {
+      const c = new THREE.Mesh(cornerGeo, this.foamMat);
+      c.position.set(wx + cx, foamY, wz + cz);
+      this.foamGroup.add(c);
+    };
+    if (nWater && eWater) addCorner(offset, -offset);
+    if (nWater && wWater) addCorner(-offset, -offset);
+    if (sWater && eWater) addCorner(offset, offset);
+    if (sWater && wWater) addCorner(-offset, offset);
+  }
+
+  private addSlideSheen(wx: number, wz: number, mat: THREE.Material): void {
+    const barGeo = this.trackGeo(new THREE.BoxGeometry(0.46, 0.014, 0.07));
+    const bar1 = new THREE.Mesh(barGeo, mat);
+    bar1.position.set(wx - 0.08, 0.008, wz - 0.14);
+    bar1.rotation.y = Math.PI / 4;
+    this.worldGroup.add(bar1);
+
+    const bar2 = new THREE.Mesh(barGeo, mat);
+    bar2.position.set(wx + 0.1, 0.008, wz + 0.1);
+    bar2.rotation.y = Math.PI / 4;
+    this.worldGroup.add(bar2);
+  }
+
+  private buildGoalShrine(wx: number, wz: number): void {
+    // Distinct royal carpet / trimmed plinth on the goal tile
+    const trimGeo = this.trackGeo(new RoundedBoxGeometry(0.82, 0.04, 0.82, 2, 0.04));
+    const trimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.45, metalness: 0.25 })
+    );
+    const trim = new THREE.Mesh(trimGeo, trimMat);
+    trim.position.set(wx, 0.015, wz);
+    trim.receiveShadow = true;
+    this.worldGroup.add(trim);
+
+    const rugGeo = this.trackGeo(new RoundedBoxGeometry(0.7, 0.048, 0.7, 2, 0.03));
+    const rugMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xc93b4b, roughness: 0.75 })
+    );
+    const rug = new THREE.Mesh(rugGeo, rugMat);
+    rug.position.set(wx, 0.02, wz);
+    rug.receiveShadow = true;
+    this.worldGroup.add(rug);
+
+    // Unmistakable 3D Treasure Chest goal!
+    const chestGroup = new THREE.Group();
+    chestGroup.position.set(wx, 0.05, wz);
+
+    const woodMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x8b4a24, roughness: 0.62 })
+    );
+    const darkWoodMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x5c2f14, roughness: 0.7 })
+    );
+    const brassMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf5b82e,
+        emissive: 0xd98200,
+        emissiveIntensity: 0.22,
+        roughness: 0.3,
+        metalness: 0.55,
+      })
+    );
+    const glowSeamMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff0a8,
+        emissive: 0xffbe2e,
+        emissiveIntensity: 0.85,
+        roughness: 0.2,
+      })
+    );
+
+    // Chest lower box
+    const baseGeo = this.trackGeo(new RoundedBoxGeometry(0.5, 0.22, 0.36, 2, 0.03));
+    const baseMesh = new THREE.Mesh(baseGeo, woodMat);
+    baseMesh.position.y = 0.11;
+    baseMesh.castShadow = true;
+    baseMesh.receiveShadow = true;
+    chestGroup.add(baseMesh);
+
+    // Warm treasure glow seam between box and lid
+    const seamGeo = this.trackGeo(new THREE.BoxGeometry(0.46, 0.03, 0.33));
+    const seamMesh = new THREE.Mesh(seamGeo, glowSeamMat);
+    seamMesh.position.y = 0.22;
+    chestGroup.add(seamMesh);
+
+    // Arched chest lid (rounded box + half-cylinder dome)
+    const lidBaseGeo = this.trackGeo(new RoundedBoxGeometry(0.52, 0.08, 0.38, 2, 0.025));
+    const lidBase = new THREE.Mesh(lidBaseGeo, darkWoodMat);
+    lidBase.position.y = 0.26;
+    lidBase.castShadow = true;
+    chestGroup.add(lidBase);
+
+    const lidVaultGeo = this.trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.5, 12));
+    lidVaultGeo.rotateZ(Math.PI / 2);
+    const lidVault = new THREE.Mesh(lidVaultGeo, woodMat);
+    lidVault.position.y = 0.28;
+    lidVault.scale.set(1, 0.72, 1);
+    lidVault.castShadow = true;
+    chestGroup.add(lidVault);
+
+    // Left & right brass straps wrapping the chest
+    const strapGeo = this.trackGeo(new RoundedBoxGeometry(0.055, 0.36, 0.4, 1, 0.015));
+    for (const sx of [-0.16, 0.16]) {
+      const strap = new THREE.Mesh(strapGeo, brassMat);
+      strap.position.set(sx, 0.2, 0);
+      strap.castShadow = true;
+      chestGroup.add(strap);
+    }
+
+    // Front golden clasp / lock plate (facing +Z / front-right)
+    const lockGeo = this.trackGeo(new RoundedBoxGeometry(0.11, 0.12, 0.05, 1, 0.015));
+    const lockFront = new THREE.Mesh(lockGeo, brassMat);
+    lockFront.position.set(0, 0.21, 0.19);
+    chestGroup.add(lockFront);
+
+    const lockBack = new THREE.Mesh(lockGeo, brassMat);
+    lockBack.position.set(0, 0.21, -0.19);
+    chestGroup.add(lockBack);
+
+    // Slight jaunty angle so 3/4 view shows both front lock & side thickness clearly
+    chestGroup.rotation.y = -0.22;
+
+    this.worldGroup.add(chestGroup);
+    this.goalCrystals.push(chestGroup);
+  }
+
+  private buildSignalRune(
+    x: number,
+    y: number,
+    wx: number,
+    wz: number,
+    autoFlip: boolean
+  ): void {
+    const holder = new THREE.Group();
+    holder.position.set(wx, 0.008, wz);
+
+    const socketGeo = this.trackGeo(new THREE.CylinderGeometry(0.34, 0.34, 0.012, 24));
+    const socketMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x3b3847, roughness: 0.8 })
+    );
+    const socket = new THREE.Mesh(socketGeo, socketMat);
+    socket.receiveShadow = true;
+    holder.add(socket);
+
+    if (autoFlip) {
+      const doubleRingGeo = this.trackGeo(new THREE.RingGeometry(0.36, 0.41, 24));
+      doubleRingGeo.rotateX(-Math.PI / 2);
+      const doubleRingMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xfff3c4,
+          emissive: 0xffe08a,
+          emissiveIntensity: 0.4,
+          roughness: 0.4,
+          side: THREE.DoubleSide,
+        })
+      );
+      const outer = new THREE.Mesh(doubleRingGeo, doubleRingMat);
+      outer.position.y = 0.004;
+      holder.add(outer);
+    }
+
+    const makeRuneMat = (hex: number) =>
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: hex,
+          emissive: hex,
+          emissiveIntensity: 0.72,
+          roughness: 0.25,
+          side: THREE.DoubleSide,
+        })
+      );
+
+    // Amber: Circle / Sun rune
+    const amberGroup = new THREE.Group();
+    const amberMat = makeRuneMat(SIGNAL_COLORS.amber);
+    const amberRingGeo = this.trackGeo(new THREE.RingGeometry(0.15, 0.25, 24));
+    amberRingGeo.rotateX(-Math.PI / 2);
+    const amberDotGeo = this.trackGeo(new THREE.CircleGeometry(0.085, 16));
+    amberDotGeo.rotateX(-Math.PI / 2);
+    amberGroup.add(new THREE.Mesh(amberRingGeo, amberMat));
+    amberGroup.add(new THREE.Mesh(amberDotGeo, amberMat));
+    amberGroup.position.y = 0.009;
+    holder.add(amberGroup);
+
+    // Coral: Diamond rune
+    const coralGroup = new THREE.Group();
+    const coralMat = makeRuneMat(SIGNAL_COLORS.coral);
+    const coralRingGeo = this.trackGeo(new THREE.RingGeometry(0.16, 0.27, 4));
+    coralRingGeo.rotateX(-Math.PI / 2);
+    const coralInnerGeo = this.trackGeo(new THREE.CircleGeometry(0.095, 4));
+    coralInnerGeo.rotateX(-Math.PI / 2);
+    coralGroup.add(new THREE.Mesh(coralRingGeo, coralMat));
+    coralGroup.add(new THREE.Mesh(coralInnerGeo, coralMat));
+    coralGroup.position.y = 0.009;
+    holder.add(coralGroup);
+
+    // Sky: Triangle rune
+    const skyGroup = new THREE.Group();
+    const skyMat = makeRuneMat(SIGNAL_COLORS.sky);
+    const skyRingGeo = this.trackGeo(new THREE.RingGeometry(0.16, 0.28, 3));
+    skyRingGeo.rotateX(-Math.PI / 2);
+    skyRingGeo.rotateY(Math.PI / 6);
+    const skyInnerGeo = this.trackGeo(new THREE.CircleGeometry(0.09, 3));
+    skyInnerGeo.rotateX(-Math.PI / 2);
+    skyInnerGeo.rotateY(Math.PI / 6);
+    skyGroup.add(new THREE.Mesh(skyRingGeo, skyMat));
+    skyGroup.add(new THREE.Mesh(skyInnerGeo, skyMat));
+    skyGroup.position.y = 0.009;
+    holder.add(skyGroup);
+
+    this.worldGroup.add(holder);
+    this.signalTiles.push({
+      x,
+      y,
+      meshes: {
+        amber: amberGroup,
+        coral: coralGroup,
+        sky: skyGroup,
+      },
+    });
+  }
+
+  private buildSwitchButton(
+    x: number,
+    y: number,
+    wx: number,
+    wz: number,
+    channel: 1 | 2
+  ): void {
+    const baseGeo = this.trackGeo(new THREE.CylinderGeometry(0.31, 0.35, 0.04, 16));
+    const baseMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4a4e69, roughness: 0.7 })
+    );
+    const base = new THREE.Mesh(baseGeo, baseMat);
+    base.position.set(wx, 0.02, wz);
+    base.receiveShadow = true;
+    this.worldGroup.add(base);
+
+    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.055, 16));
+    const chColor = CHANNEL_COLORS[channel];
+    const padMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: chColor,
+        emissive: chColor,
+        emissiveIntensity: 0.38,
+        roughness: 0.3,
+      })
+    );
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.set(wx, 0.045, wz);
+    pad.castShadow = true;
+    pad.receiveShadow = true;
+    this.worldGroup.add(pad);
+
+    this.switchTiles.push({ x, y, pad });
+  }
+
+  private buildBridgeTile(channel: 1 | 2, wx: number, wz: number): void {
+    const group = new THREE.Group();
+    group.position.set(wx, -0.04, wz);
+
+    const plankMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe9c46a,
+        roughness: 0.65,
+      })
+    );
+    const chColor = CHANNEL_COLORS[channel];
+    const railMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: chColor,
+        emissive: chColor,
+        emissiveIntensity: 0.28,
+        roughness: 0.4,
+      })
+    );
+
+    const plankGeo = this.trackGeo(new RoundedBoxGeometry(0.78, 0.08, 0.18, 1, 0.02));
+    for (let i = 0; i < 4; i++) {
+      const plank = new THREE.Mesh(plankGeo, plankMat);
+      plank.position.set(0, 0, -0.34 + i * 0.226);
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      group.add(plank);
+    }
+
+    const railGeo = this.trackGeo(new RoundedBoxGeometry(0.1, 0.13, 0.94, 1, 0.025));
+    const leftRail = new THREE.Mesh(railGeo, railMat);
+    leftRail.position.set(-0.42, 0.015, 0);
+    leftRail.castShadow = true;
+    group.add(leftRail);
+
+    const rightRail = new THREE.Mesh(railGeo, railMat);
+    rightRail.position.set(0.42, 0.015, 0);
+    rightRail.castShadow = true;
+    group.add(rightRail);
+
+    this.worldGroup.add(group);
+    this.bridgeTiles.push({
+      channel,
+      group,
+      materials: [plankMat, railMat],
+      currentY: -0.04,
+      targetY: -0.04,
+      currentOpacity: 1,
+      targetOpacity: 1,
+    });
+  }
+
+  private buildBouncePad(x: number, y: number, wx: number, wz: number): void {
+    const baseRingGeo = this.trackGeo(new THREE.CylinderGeometry(0.32, 0.35, 0.04, 16));
+    const goldMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffb703,
+        roughness: 0.3,
+        metalness: 0.4,
+      })
+    );
+    const baseRing = new THREE.Mesh(baseRingGeo, goldMat);
+    baseRing.position.set(wx, 0.02, wz);
+    baseRing.receiveShadow = true;
+    this.worldGroup.add(baseRing);
+
+    const springGroup = new THREE.Group();
+    springGroup.position.set(wx, 0.04, wz);
+
+    const coilGeo = this.trackGeo(new THREE.TorusGeometry(0.19, 0.032, 8, 18));
+    coilGeo.rotateX(Math.PI / 2);
+    const coil = new THREE.Mesh(coilGeo, goldMat);
+    coil.position.y = 0.03;
+    springGroup.add(coil);
+
+    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.25, 0.23, 0.055, 16));
+    const padMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38d9a9,
+        emissive: 0x12b886,
+        emissiveIntensity: 0.35,
+        roughness: 0.35,
+      })
+    );
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.y = 0.07;
+    pad.castShadow = true;
+    springGroup.add(pad);
+
+    const capRingGeo = this.trackGeo(new THREE.RingGeometry(0.09, 0.16, 16));
+    capRingGeo.rotateX(-Math.PI / 2);
+    const capMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3bf,
+        emissive: 0xffe066,
+        emissiveIntensity: 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    const cap = new THREE.Mesh(capRingGeo, capMat);
+    cap.position.y = 0.1;
+    springGroup.add(cap);
+
+    this.worldGroup.add(springGroup);
+    this.bounceTiles.push({ x, y, springGroup, bouncePulse: 0 });
+  }
+
+  private buildCrumbleTile(
+    x: number,
+    y: number,
+    wx: number,
+    wz: number,
+    paverGeo: THREE.BufferGeometry
+  ): void {
+    const group = new THREE.Group();
+    group.position.set(wx, 0, wz);
+
+    const stoneMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.85 })
+    );
+    const supportMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xa89b8c, roughness: 0.9 })
+    );
+    const crackMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x5c5346, roughness: 0.95 })
+    );
+
+    const supportGeo = this.trackGeo(new THREE.BoxGeometry(0.88, 0.44, 0.88));
+    const support = new THREE.Mesh(supportGeo, supportMat);
+    support.position.y = -0.36;
+    support.castShadow = true;
+    support.receiveShadow = true;
+    group.add(support);
+
+    const topPaver = new THREE.Mesh(paverGeo, stoneMat);
+    topPaver.position.y = -0.12;
+    topPaver.castShadow = true;
+    topPaver.receiveShadow = true;
+    group.add(topPaver);
+
+    // Visible fracture lines + mossy warning patch
+    const crackGeo = this.trackGeo(new THREE.BoxGeometry(0.64, 0.014, 0.04));
+    const crack1 = new THREE.Mesh(crackGeo, crackMat);
+    crack1.position.set(0, 0.004, 0);
+    crack1.rotation.y = 0.55;
+    group.add(crack1);
+
+    const crack2 = new THREE.Mesh(crackGeo, crackMat);
+    crack2.position.set(0.06, 0.004, -0.05);
+    crack2.rotation.y = -0.85;
+    crack2.scale.x = 0.72;
+    group.add(crack2);
+
+    const mossGeo = this.trackGeo(new RoundedBoxGeometry(0.24, 0.025, 0.22, 1, 0.01));
+    const moss = new THREE.Mesh(mossGeo, this.accentMat);
+    moss.position.set(-0.24, 0.01, 0.24);
+    group.add(moss);
+
+    this.worldGroup.add(group);
+    this.crumbleTiles.push({
+      x,
+      y,
+      group,
+      materials: [stoneMat, supportMat, crackMat],
+      crumbled: false,
+      currentY: 0,
+      currentScale: 1,
+    });
+  }
+
+  private buildPortalPad(wx: number, wz: number, portalId: 'A' | 'B'): void {
+    const color = PORTAL_COLORS[portalId];
+    const portalMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.7,
+        roughness: 0.2,
+      })
+    );
+    const coreMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: color,
+        emissiveIntensity: 0.9,
+        roughness: 0.15,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+
+    const torusGeo = this.trackGeo(new THREE.TorusGeometry(0.32, 0.042, 8, 24));
+    torusGeo.rotateX(Math.PI / 2);
+    const ring = new THREE.Mesh(torusGeo, portalMat);
+    ring.position.set(wx, 0.03, wz);
+    this.worldGroup.add(ring);
+
+    const discGeo = this.trackGeo(new THREE.CircleGeometry(0.27, 20));
+    discGeo.rotateX(-Math.PI / 2);
+    const disc = new THREE.Mesh(discGeo, coreMat);
+    disc.position.set(wx, 0.015, wz);
+    this.worldGroup.add(disc);
+
+    // Floating orbiting ring fragment
+    const orbitGroup = new THREE.Group();
+    orbitGroup.position.set(wx, 0.12, wz);
+    const orbGeo = this.trackGeo(new THREE.OctahedronGeometry(0.055, 0));
+    const orb1 = new THREE.Mesh(orbGeo, portalMat);
+    orb1.position.set(0.34, 0, 0);
+    orbitGroup.add(orb1);
+
+    const orb2 = new THREE.Mesh(orbGeo, portalMat);
+    orb2.position.set(-0.34, 0, 0);
+    orbitGroup.add(orb2);
+
+    this.worldGroup.add(orbitGroup);
+    this.portalTiles.push({ ring: orbitGroup });
+  }
+
+  private buildBonusGem(pt: Point): void {
+    const group = new THREE.Group();
+    group.position.set(this.gridToWorldX(pt.x), 0.38, this.gridToWorldZ(pt.y));
+
+    const gemGeo = this.trackGeo(new THREE.OctahedronGeometry(0.19, 0));
+    const gemMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xff4d8d,
+        emissive: 0xd91e63,
+        emissiveIntensity: 0.45,
+        roughness: 0.16,
+        metalness: 0.3,
+      })
+    );
+    const gem = new THREE.Mesh(gemGeo, gemMat);
+    gem.scale.set(0.88, 1.32, 0.88);
+    gem.castShadow = true;
+    group.add(gem);
+
+    this.worldGroup.add(group);
+    this.bonusGroup = group;
+    this.bonusScale = 1;
+    this.bonusTargetScale = 1;
+  }
+
+  private buildMovableBlock(pt: Point): void {
+    const wx = this.gridToWorldX(pt.x);
+    const wz = this.gridToWorldZ(pt.y);
+
+    const group = new THREE.Group();
+    group.position.set(wx, 0.275, wz);
+
+    const cubeGeo = this.trackGeo(new RoundedBoxGeometry(0.68, 0.55, 0.68, 2, 0.06));
+    const cubeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x8d99ae,
+        roughness: 0.62,
+        metalness: 0.08,
+      })
+    );
+    const cube = new THREE.Mesh(cubeGeo, cubeMat);
+    cube.castShadow = true;
+    cube.receiveShadow = true;
+    group.add(cube);
+
+    // Glowing carved top rune cap so pushable blocks stand out from static walls
+    const inlayGeo = this.trackGeo(new RoundedBoxGeometry(0.42, 0.03, 0.42, 1, 0.01));
+    const inlayMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x48cae4,
+        emissive: 0x00b4d8,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+      })
+    );
+    const topInlay = new THREE.Mesh(inlayGeo, inlayMat);
+    topInlay.position.y = 0.275;
+    group.add(topInlay);
+
+    const trimGeo = this.trackGeo(new THREE.BoxGeometry(0.71, 0.09, 0.71));
+    const trimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x5c677d, roughness: 0.7 })
+    );
+    const trim = new THREE.Mesh(trimGeo, trimMat);
+    trim.position.y = 0.02;
+    group.add(trim);
+
+    this.worldGroup.add(group);
+    this.blockVisuals.push({
+      group,
+      fromX: wx,
+      fromZ: wz,
+      targetX: wx,
+      targetZ: wz,
+      currentX: wx,
+      currentZ: wz,
+    });
+  }
+
+  private replaceRigAppearance(unitRig: UnitRig): void {
+    unitRig.visual.remove(unitRig.animal.root);
+    unitRig.animal.dispose();
+    const nextAnimal = buildAnimalCharacterRig(this.playerAppearance, {
+      isTwin: unitRig.isTwin,
+      showDirectionArrow: true,
+    });
+    unitRig.animal = nextAnimal;
+    unitRig.visual.add(nextAnimal.root);
+  }
+
+  private createUnitRig(kind: 'player' | 'twin', initial: UnitState): UnitRig {
+    const isTwin = kind === 'twin';
+    const root = new THREE.Group();
+    const visual = new THREE.Group();
+    root.add(visual);
+
+    const animal = buildAnimalCharacterRig(this.playerAppearance, {
+      isTwin,
+      showDirectionArrow: true,
+    });
+    visual.add(animal.root);
+
+    const wx = this.gridToWorldX(initial.x);
+    const wz = this.gridToWorldZ(initial.y);
+    const yaw = dirToYaw(initial.dir);
+    root.position.set(wx, initial.alive ? 0 : -0.26, wz);
+    root.rotation.y = yaw;
+
+    return {
+      root,
+      visual,
+      animal,
+      isTwin,
+      currentX: wx,
+      currentZ: wz,
+      currentY: initial.alive ? 0 : -0.26,
+      currentYaw: yaw,
+      fromX: wx,
+      fromZ: wz,
+      fromBaseY: initial.alive ? 0 : -0.26,
+      fromYaw: yaw,
+      targetX: wx,
+      targetZ: wz,
+      targetYaw: yaw,
+      pathPoints: null,
+      leaped: false,
+      teleported: false,
+      bonkedWall: false,
+      alive: initial.alive,
+      reachedGoal: initial.reachedGoal,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unit Transition & Animation
+  // ---------------------------------------------------------------------------
+
+  private prepareUnitTransition(
+    rig: UnitRig,
+    unit: UnitState,
+    durationMs: number
+  ): void {
+    const targetX = this.gridToWorldX(unit.x);
+    const targetZ = this.gridToWorldZ(unit.y);
+    const targetYaw = dirToYaw(unit.dir);
+
+    rig.fromX = rig.currentX;
+    rig.fromZ = rig.currentZ;
+    rig.fromBaseY = rig.alive ? 0 : -0.26;
+    rig.fromYaw = rig.currentYaw;
+    rig.targetX = targetX;
+    rig.targetZ = targetZ;
+    rig.targetYaw = targetYaw;
+    rig.leaped = Boolean(unit.leaped);
+    rig.bonkedWall = Boolean(unit.bonkedWall);
+    rig.alive = unit.alive;
+    rig.reachedGoal = unit.reachedGoal;
+
+    // Validate slidFrom path so rewind never replays stale forward slide paths
+    rig.pathPoints = null;
+    rig.teleported = false;
+
+    const dx = targetX - rig.fromX;
+    const dz = targetZ - rig.fromZ;
+    const dist = Math.hypot(dx, dz);
+
+    if (unit.slidFrom && unit.slidFrom.length > 0 && dist > 0.5) {
+      const candidate: { x: number; z: number }[] = [{ x: rig.fromX, z: rig.fromZ }];
+      let valid = true;
+      for (const p of unit.slidFrom) {
+        const px = this.gridToWorldX(p.x);
+        const pz = this.gridToWorldZ(p.y);
+        // Must lie monotonically on the axis segment from fromPos to targetPos
+        const onX = Math.abs(px - rig.fromX) < 0.05 && Math.abs(targetX - rig.fromX) < 0.05;
+        const onZ = Math.abs(pz - rig.fromZ) < 0.05 && Math.abs(targetZ - rig.fromZ) < 0.05;
+        if (!onX && !onZ) {
+          valid = false;
+          break;
+        }
+        const dot = (px - rig.fromX) * dx + (pz - rig.fromZ) * dz;
+        const maxDot = dx * dx + dz * dz;
+        if (dot < -0.05 || dot > maxDot + 0.05) {
+          valid = false;
+          break;
+        }
+        const prev = candidate[candidate.length - 1];
+        if (Math.hypot(px - prev.x, pz - prev.z) > 0.05) {
+          candidate.push({ x: px, z: pz });
+        }
+      }
+      if (valid) {
+        const last = candidate[candidate.length - 1];
+        if (Math.hypot(targetX - last.x, targetZ - last.z) > 0.05) {
+          candidate.push({ x: targetX, z: targetZ });
+        }
+        if (candidate.length >= 2) {
+          rig.pathPoints = candidate;
+        }
+      }
+    }
+
+    if (!rig.pathPoints && !rig.leaped && dist > 1.55) {
+      rig.teleported = true;
+    }
+
+    if (durationMs <= 0) {
+      rig.currentX = targetX;
+      rig.currentZ = targetZ;
+      rig.currentYaw = targetYaw;
+      rig.currentY = unit.alive ? 0 : -0.26;
+      rig.root.position.set(rig.currentX, rig.currentY, rig.currentZ);
+      rig.root.rotation.y = rig.currentYaw;
+      rig.visual.position.set(0, 0, 0);
+      rig.visual.rotation.set(0, 0, 0);
+      rig.visual.scale.set(1, 1, 1);
+    }
+  }
+
+  private samplePolyline(
+    pts: { x: number; z: number }[],
+    t: number
+  ): { x: number; z: number } {
+    if (pts.length <= 1) return pts[0];
+    const segCount = pts.length - 1;
+    const scaled = Math.min(segCount - 0.0001, Math.max(0, t * segCount));
+    const idx = Math.floor(scaled);
+    const localT = scaled - idx;
+    const a = pts[idx];
+    const b = pts[idx + 1];
+    return {
+      x: a.x + (b.x - a.x) * localT,
+      z: a.z + (b.z - a.z) * localT,
+    };
+  }
+
+  private updateUnitAnimation(rig: UnitRig, rawT: number): void {
+    const t = Math.min(1, Math.max(0, rawT));
+    const eased = easeOutCubic(t);
+
+    // Rotation interpolation (shortest angle)
+    const yawDiff = shortestAngleDiff(rig.fromYaw, rig.targetYaw);
+    rig.currentYaw = rig.fromYaw + yawDiff * eased;
+    rig.root.rotation.y = rig.currentYaw;
+
+    // Position interpolation
+    const moveDist = Math.hypot(rig.targetX - rig.fromX, rig.targetZ - rig.fromZ);
+    let arcY = 0;
+
+    if (rig.teleported) {
+      if (t < 0.45) {
+        const sub = t / 0.45;
+        rig.currentX = rig.fromX;
+        rig.currentZ = rig.fromZ;
+        const s = Math.max(0.01, 1 - sub);
+        rig.visual.scale.set(s, 1 + sub * 0.6, s);
+      } else {
+        const sub = (t - 0.45) / 0.55;
+        rig.currentX = rig.targetX;
+        rig.currentZ = rig.targetZ;
+        const s = Math.min(1, sub * 1.15);
+        rig.visual.scale.set(s, s, s);
+      }
+    } else if (rig.pathPoints) {
+      const pos = this.samplePolyline(rig.pathPoints, easeInOutQuad(t));
+      rig.currentX = pos.x;
+      rig.currentZ = pos.z;
+      arcY = Math.sin(t * Math.PI) * 0.03;
+      rig.visual.scale.set(1, 1, 1);
+    } else {
+      rig.currentX = rig.fromX + (rig.targetX - rig.fromX) * eased;
+      rig.currentZ = rig.fromZ + (rig.targetZ - rig.fromZ) * eased;
+      if (moveDist > 0.1) {
+        const peak = rig.leaped ? 0.75 : 0.28;
+        arcY = Math.sin(t * Math.PI) * peak;
+      }
+      rig.visual.scale.set(1, 1, 1);
+    }
+
+    // Wall bonk forward lunge + cartoon squash & stretch
+    let lungeX = 0;
+    let lungeZ = 0;
+    if (rig.bonkedWall && t < 1) {
+      const lungeEnvelope = t < 0.35 ? t / 0.35 : 1 - (t - 0.35) / 0.65;
+      const forwardX = -Math.sin(rig.currentYaw);
+      const forwardZ = -Math.cos(rig.currentYaw);
+      const amt = lungeEnvelope * 0.18;
+      lungeX = forwardX * amt;
+      lungeZ = forwardZ * amt;
+
+      const squash = Math.sin(t * Math.PI);
+      rig.visual.scale.set(
+        1 + 0.18 * squash,
+        1 - 0.26 * squash,
+        1 + 0.18 * squash
+      );
+    }
+
+    // Alive vs hazard sink & dizzy wobble (supports smooth rewind out of water)
+    const targetBaseY = rig.alive ? 0 : -0.26;
+    const baseY = THREE.MathUtils.lerp(rig.fromBaseY, targetBaseY, easeInOutQuad(t));
+
+    // Idle breathing bob / win celebration / dizzy wobble
+    let idleBob = 0;
+    let spinY = 0;
+    let tiltX = 0;
+    let tiltZ = 0;
+
+    if (!rig.alive) {
+      tiltX = 0.28;
+      tiltZ = Math.sin(this.clockTime * 5.2) * 0.22;
+      idleBob = Math.sin(this.clockTime * 3.2) * 0.025;
+    } else if (this.gameStatus === 'won' && rig.reachedGoal && t >= 1) {
+      const jumpWave = Math.abs(Math.sin(this.clockTime * 6.0));
+      idleBob = jumpWave * 0.24;
+      spinY = (this.clockTime * 3.2) % (Math.PI * 2);
+      const stretch = 1 + jumpWave * 0.12;
+      rig.visual.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+    } else if (t >= 1) {
+      idleBob = Math.sin(this.clockTime * 3.4) * 0.022;
+    }
+
+    rig.currentY = baseY + arcY;
+    rig.root.position.set(rig.currentX + lungeX, rig.currentY, rig.currentZ + lungeZ);
+    rig.visual.position.set(0, idleBob, 0);
+    rig.visual.rotation.set(tiltX, spinY, tiltZ);
+
+    // Subtle lively species animations (tail sway, head nod, ear twitch, blink)
+    const phase = rig.isTwin ? 1.4 : 0;
+    rig.animal.tailGroup.rotation.y = Math.sin(this.clockTime * 4.4 + phase) * 0.22;
+    rig.animal.headGroup.rotation.z = Math.sin(this.clockTime * 2.1 + phase) * 0.035;
+    const twitchCycle = (this.clockTime + phase) % 4.6;
+    rig.animal.earsGroup.rotation.z =
+      twitchCycle < 0.2 ? Math.sin((twitchCycle / 0.2) * Math.PI * 2) * 0.1 : 0;
+    const blinkCycle = (this.clockTime + phase) % 3.6;
+    const eyeScaleY = blinkCycle < 0.12 ? 0.15 : 1;
+    for (const eye of rig.animal.eyeMeshes) {
+      eye.scale.y = eyeScaleY;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Camera Projection, Pan/Zoom & Framing
+  // ---------------------------------------------------------------------------
+
+  private cancelIntroGlide(): void {
+    if (this.introGlideTimer !== null) {
+      window.clearTimeout(this.introGlideTimer);
+      this.introGlideTimer = null;
+    }
+  }
+
+  private clampFocus(x: number, z: number): { x: number; z: number } {
+    return {
+      x: THREE.MathUtils.clamp(x, this.walkBounds.minX, this.walkBounds.maxX),
+      z: THREE.MathUtils.clamp(z, this.walkBounds.minZ, this.walkBounds.maxZ),
+    };
+  }
+
+  private onPointerDown = (e: PointerEvent): void => {
+    if (this.disposed) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors on synthetic events
+    }
+
+    this.cancelIntroGlide();
+
+    if (this.activePointers.size === 2) {
+      const pts = Array.from(this.activePointers.values());
+      this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    } else {
+      this.lastPinchDist = null;
+    }
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    if (this.disposed) return;
+    const prev = this.activePointers.get(e.pointerId);
+    if (!prev) return;
+
+    const dxPx = e.clientX - prev.x;
+    const dyPx = e.clientY - prev.y;
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (this.activePointers.size === 1) {
+      if (dxPx === 0 && dyPx === 0) return;
+      this.cancelIntroGlide();
+      this.isUserPanning = true;
+
+      const vpH = Math.max(1, this.container.clientHeight);
+      const worldPerPx = (2 * this.currentOrthoHalfH) / vpH;
+      const sinY = Math.sin(this.currentYaw);
+      const cosY = Math.cos(this.currentYaw);
+      const sinP = Math.max(0.25, Math.sin(this.currentPitch));
+
+      const rightStep = -dxPx * worldPerPx;
+      const upStep = (dyPx * worldPerPx) / sinP;
+
+      const dX = rightStep * cosY - upStep * sinY;
+      const dZ = -rightStep * sinY - upStep * cosY;
+
+      this.focusTarget = this.clampFocus(
+        this.focusTarget.x + dX,
+        this.focusTarget.z + dZ
+      );
+    } else if (this.activePointers.size === 2) {
+      this.cancelIntroGlide();
+      const pts = Array.from(this.activePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (this.lastPinchDist !== null && this.lastPinchDist > 5 && dist > 5) {
+        const scale = this.lastPinchDist / dist;
+        this.targetOrthoHalfH = THREE.MathUtils.clamp(
+          this.targetOrthoHalfH * scale,
+          MIN_HALF_H,
+          MAX_HALF_H
+        );
+      }
+      this.lastPinchDist = dist;
+    }
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    try {
+      if (this.renderer.domElement.hasPointerCapture(e.pointerId)) {
+        this.renderer.domElement.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors if already released
+    }
+    if (this.activePointers.size < 2) {
+      this.lastPinchDist = null;
+    }
+  };
+
+  private onWheel = (e: WheelEvent): void => {
+    if (this.disposed) return;
+    e.preventDefault();
+    this.cancelIntroGlide();
+    const clampedDelta = Math.max(-150, Math.min(150, e.deltaY));
+    const zoomFactor = Math.exp(clampedDelta * 0.0012);
+    this.targetOrthoHalfH = THREE.MathUtils.clamp(
+      this.targetOrthoHalfH * zoomFactor,
+      MIN_HALF_H,
+      MAX_HALF_H
+    );
+  };
+
+  private applyCameraProjection(aspect: number, halfH: number): void {
+    const halfW = halfH * aspect;
+    this.camera.left = -halfW;
+    this.camera.right = halfW;
+    this.camera.top = halfH;
+    this.camera.bottom = -halfH;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private updateCameraTransform(snap: boolean): void {
+    const target = CAMERA_PARAMS[this.cameraMode];
+    if (snap) {
+      this.currentYaw = target.yaw;
+      this.currentPitch = target.pitch;
+      this.currentOrthoHalfH = this.targetOrthoHalfH;
+      this.currentFocus.x = this.focusTarget.x;
+      this.currentFocus.z = this.focusTarget.z;
+    }
+
+    const sinY = Math.sin(this.currentYaw);
+    const cosY = Math.cos(this.currentYaw);
+    const lookX = this.currentFocus.x + sinY * DOCK_FRAMING_OFFSET;
+    const lookZ = this.currentFocus.z + cosY * DOCK_FRAMING_OFFSET;
+
+    const horiz = this.cameraDistance * Math.cos(this.currentPitch);
+    const camY = this.cameraDistance * Math.sin(this.currentPitch);
+    const camX = lookX + horiz * sinY;
+    const camZ = lookZ + horiz * cosY;
+
+    this.camera.position.set(camX, camY, camZ);
+    this.camera.lookAt(lookX, 0, lookZ);
+
+    this.sunLight.target.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+    this.sunLight.position.set(
+      this.currentFocus.x + 7.5,
+      13.5,
+      this.currentFocus.z + 8.5
+    );
+    this.waterMesh.position.set(this.currentFocus.x, -0.18, this.currentFocus.z);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Main 60fps Render Loop
+  // ---------------------------------------------------------------------------
+
+  private startLoop(): void {
+    const tick = (now: number) => {
+      if (this.disposed) return;
+      const dt = Math.min(0.05, Math.max(0, (now - this.lastFrameMs) / 1000));
+      this.lastFrameMs = now;
+      this.clockTime += dt;
+
+      this.updateFrame(dt);
+      this.renderer.render(this.scene, this.camera);
+
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  private updateFrame(dt: number): void {
+    // 1. Smoothly lerp camera angle, zoom, and damped focus target
+    const camTarget = CAMERA_PARAMS[this.cameraMode];
+    const camLerp = 1 - Math.exp(-dt * 10);
+    const focusLerp = 1 - Math.exp(-dt * 8);
+    const needsCamUpdate =
+      Math.abs(this.currentYaw - camTarget.yaw) > 0.0005 ||
+      Math.abs(this.currentPitch - camTarget.pitch) > 0.0005 ||
+      Math.abs(this.currentOrthoHalfH - this.targetOrthoHalfH) > 0.0005 ||
+      Math.abs(this.currentFocus.x - this.focusTarget.x) > 0.0005 ||
+      Math.abs(this.currentFocus.z - this.focusTarget.z) > 0.0005;
+
+    if (needsCamUpdate) {
+      this.currentYaw += (camTarget.yaw - this.currentYaw) * camLerp;
+      this.currentPitch += (camTarget.pitch - this.currentPitch) * camLerp;
+      this.currentOrthoHalfH += (this.targetOrthoHalfH - this.currentOrthoHalfH) * camLerp;
+      this.currentFocus.x += (this.focusTarget.x - this.currentFocus.x) * focusLerp;
+      this.currentFocus.z += (this.focusTarget.z - this.currentFocus.z) * focusLerp;
+
+      const width = Math.max(1, this.container.clientWidth);
+      const height = Math.max(1, this.container.clientHeight);
+      this.applyCameraProjection(width / height, this.currentOrthoHalfH);
+      this.updateCameraTransform(false);
+    }
+
+    // 2. Ambient shoreline foam gentle pulse
+    const foamPulse = 0.5 + 0.5 * Math.sin(this.clockTime * 2.6);
+    this.foamMat.opacity = 0.72 + foamPulse * 0.22;
+    const foamScaleXZ = 1 + (foamPulse - 0.5) * 0.008;
+    this.foamGroup.scale.set(foamScaleXZ, 1, foamScaleXZ);
+
+    // 3. Goal treasure chests gentle idle breath & celebratory bounce when reached
+    for (let i = 0; i < this.goalCrystals.length; i++) {
+      const chest = this.goalCrystals[i];
+      const goalPt = this.goalPositions[i];
+      const occupied =
+        goalPt &&
+        ((this.playerRig &&
+          this.playerRig.alive &&
+          Math.abs(this.playerRig.currentX - this.gridToWorldX(goalPt.x)) < 0.35 &&
+          Math.abs(this.playerRig.currentZ - this.gridToWorldZ(goalPt.y)) < 0.35) ||
+          (this.twinRig &&
+            this.twinRig.alive &&
+            Math.abs(this.twinRig.currentX - this.gridToWorldX(goalPt.x)) < 0.35 &&
+            Math.abs(this.twinRig.currentZ - this.gridToWorldZ(goalPt.y)) < 0.35));
+      const targetY = occupied ? 0.56 + Math.abs(Math.sin(this.clockTime * 5)) * 0.08 : 0.05;
+      chest.position.y += (targetY - chest.position.y) * (1 - Math.exp(-dt * 10));
+      const pulse = 1 + Math.sin(this.clockTime * 2.6 + i) * 0.025;
+      chest.scale.set(pulse, 1 / pulse, pulse);
+    }
+
+    // 4. Portal ring fragments orbit
+    for (let i = 0; i < this.portalTiles.length; i++) {
+      this.portalTiles[i].ring.rotation.y = this.clockTime * 2.2 + i * 1.5;
+    }
+
+    // 5. Bonus gem hover, spin & collect/rewind pop
+    if (this.bonusGroup) {
+      const popLerp = 1 - Math.exp(-dt * 14);
+      this.bonusScale += (this.bonusTargetScale - this.bonusScale) * popLerp;
+      this.bonusGroup.scale.setScalar(Math.max(0, this.bonusScale));
+      this.bonusGroup.visible = this.bonusScale > 0.02;
+      this.bonusGroup.position.y = 0.42 + Math.sin(this.clockTime * 3.1) * 0.07;
+      this.bonusGroup.rotation.y = this.clockTime * 1.8;
+    }
+
+    // 6. Advance snapshot transition timer
+    let t = 1;
+    if (this.transitionDuration > 0 && this.transitionElapsed < 1) {
+      this.transitionElapsed = Math.min(
+        1,
+        this.transitionElapsed + dt / this.transitionDuration
+      );
+      t = this.transitionElapsed;
+    }
+
+    // 7. Bridges smooth animate
+    const envLerp = 1 - Math.exp(-dt * 12);
+    for (const bridge of this.bridgeTiles) {
+      bridge.currentY += (bridge.targetY - bridge.currentY) * envLerp;
+      bridge.currentOpacity += (bridge.targetOpacity - bridge.currentOpacity) * envLerp;
+      bridge.group.position.y = bridge.currentY;
+      const isTransparent = bridge.currentOpacity < 0.99;
+      for (const mat of bridge.materials) {
+        if (mat.transparent !== isTransparent) {
+          mat.transparent = isTransparent;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = bridge.currentOpacity;
+      }
+    }
+
+    // 8. Crumble tiles sink / restore
+    for (const crumble of this.crumbleTiles) {
+      const targetY = crumble.crumbled ? -0.68 : 0;
+      const targetS = crumble.crumbled ? 0.65 : 1;
+      crumble.currentY += (targetY - crumble.currentY) * envLerp;
+      crumble.currentScale += (targetS - crumble.currentScale) * envLerp;
+      crumble.group.position.y = crumble.currentY;
+      crumble.group.scale.setScalar(crumble.currentScale);
+      if (crumble.crumbled && crumble.currentY < -0.62) {
+        crumble.group.visible = false;
+      }
+    }
+
+    // 9. Bounce pad spring oscillation
+    for (const bTile of this.bounceTiles) {
+      if (bTile.bouncePulse > 0.001) {
+        bTile.bouncePulse = Math.max(0, bTile.bouncePulse - dt * 3.5);
+        const springOffset = Math.sin(bTile.bouncePulse * Math.PI * 2.5) * bTile.bouncePulse * 0.12;
+        bTile.springGroup.position.y = 0.04 + Math.max(-0.02, springOffset);
+      } else {
+        bTile.springGroup.position.y = 0.04;
+      }
+    }
+
+    // 10. Movable blocks slide
+    const blockEase = easeInOutQuad(t);
+    for (const block of this.blockVisuals) {
+      block.currentX = block.fromX + (block.targetX - block.fromX) * blockEase;
+      block.currentZ = block.fromZ + (block.targetZ - block.fromZ) * blockEase;
+      block.group.position.set(block.currentX, 0.275, block.currentZ);
+    }
+
+    // 11. Fox-Bot Explorers
+    if (this.playerRig) {
+      this.updateUnitAnimation(this.playerRig, t);
+    }
+    if (this.twinRig && this.twinRig.root.visible) {
+      this.updateUnitAnimation(this.twinRig, t);
+    }
+  }
+}

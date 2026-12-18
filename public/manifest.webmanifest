@@ -1,0 +1,15 @@
+{
+  "name": "Island Maze",
+  "short_name": "Island Maze",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#256bdb",
+  "theme_color": "#256bdb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Crisp sky-to-royal blue background (zero teal) -->
+    <linearGradient id="skyBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4da3ff"/>
+      <stop offset="58%" stop-color="#256bdb"/>
+      <stop offset="100%" stop-color="#164396"/>
+    </linearGradient>
+    <!-- Lush sunny green island turf -->
+    <linearGradient id="grassGreen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#84e352"/>
+      <stop offset="100%" stop-color="#3da122"/>
+    </linearGradient>
+    <!-- Warm chest wood -->
+    <linearGradient id="woodLid" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c96b24"/>
+      <stop offset="100%" stop-color="#8c420e"/>
+    </linearGradient>
+    <linearGradient id="woodBase" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a85316"/>
+      <stop offset="100%" stop-color="#6b3008"/>
+    </linearGradient>
+    <!-- Gleaming gold trim -->
+    <linearGradient id="goldTrim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff08a"/>
+      <stop offset="45%" stop-color="#ffcc29"/>
+      <stop offset="100%" stop-color="#d98704"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded blue app icon base -->
+  <rect width="512" height="512" rx="112" fill="url(#skyBlue)"/>
+  <!-- Subtle top inner gloss on blue tile -->
+  <path d="M112 18h288c48 0 88 34 94 80H18c6-46 46-80 94-80Z" fill="#ffffff" opacity="0.14"/>
+
+  <!-- Floating rocky cliff underside -->
+  <path d="M96 346h320l-42 74c-10 17-28 28-48 28H186c-20 0-38-11-48-28l-42-74Z" fill="#9c6b3b" stroke="#3b230c" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M156 360h76l-18 56h-38l-20-56Zm134 0h72l-22 52h-36l-14-52Z" fill="#7d5229" opacity="0.55"/>
+
+  <!-- Lush green grass island top -->
+  <rect x="68" y="292" width="376" height="76" rx="38" fill="url(#grassGreen)" stroke="#1f5c10" stroke-width="14"/>
+  <ellipse cx="256" cy="312" rx="158" ry="13" fill="#b7f786" opacity="0.42"/>
+
+  <!-- Cute 3D Treasure Chest sitting on the green island -->
+  <g transform="translate(0, 6)">
+    <!-- Drop shadow on grass -->
+    <ellipse cx="256" cy="306" rx="118" ry="16" fill="#184a0c" opacity="0.38"/>
+
+    <!-- Chest lower body -->
+    <rect x="140" y="196" width="232" height="106" rx="18" fill="url(#woodBase)" stroke="#3b1903" stroke-width="14" stroke-linejoin="round"/>
+    <!-- Wood plank line -->
+    <line x1="154" y1="250" x2="358" y2="250" stroke="#4d2105" stroke-width="8"/>
+
+    <!-- Gold side straps (lower) -->
+    <rect x="166" y="196" width="26" height="104" fill="url(#goldTrim)" stroke="#3b1903" stroke-width="10"/>
+    <rect x="320" y="196" width="26" height="104" fill="url(#goldTrim)" stroke="#3b1903" stroke-width="10"/>
+
+    <!-- Domed chest lid -->
+    <path d="M134 198c0-52 34-84 122-84s122 32 122 84H134Z" fill="url(#woodLid)" stroke="#3b1903" stroke-width="14" stroke-linejoin="round"/>
+    <!-- Lid highlight -->
+    <path d="M168 152c20-16 52-23 88-23s68 7 88 23" fill="none" stroke="#f09a4f" stroke-width="10" stroke-linecap="round" opacity="0.6"/>
+
+    <!-- Gold lid bands -->
+    <path d="M166 198v-67c8-4 17-7 26-9v76h-26Zm154 0v-76c9 2 18 5 26 9v67h-26Z" fill="url(#goldTrim)" stroke="#3b1903" stroke-width="10" stroke-linejoin="round"/>
+
+    <!-- Gold rim bar & center lock plate -->
+    <rect x="132" y="186" width="248" height="22" rx="8" fill="url(#goldTrim)" stroke="#3b1903" stroke-width="11"/>
+    <rect x="228" y="172" width="56" height="62" rx="14" fill="url(#goldTrim)" stroke="#3b1903" stroke-width="12"/>
+    <!-- Keyhole -->
+    <circle cx="256" cy="197" r="8" fill="#3b1903"/>
+    <path d="M251 200l-3 17h16l-3-17Z" fill="#3b1903"/>
+  </g>
+</svg>

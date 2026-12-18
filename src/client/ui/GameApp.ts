@@ -1,0 +1,2559 @@
+import {
+  ActionKind,
+  GuidedTutorialStage,
+  Instruction,
+  LevelDef,
+  ProgramSlots,
+  SignalColor,
+  SimulationResult,
+  SimulationSnapshot,
+  TrackId,
+} from '../../core/types';
+import {
+  createEmptyProgram,
+  countProgramBlocks,
+  createInitialSnapshot,
+  simulateProgram,
+} from '../../core/simulator';
+import { CHAPTERS } from '../../data/chapters';
+import { getAllLevels } from '../../data/allLevels';
+import { DioramaRenderer } from '../diorama/DioramaRenderer';
+import { CharacterTurntablePreview } from '../diorama/CharacterModels';
+import {
+  AnimalSpecies,
+  CharacterAppearance,
+  FUR_PALETTES,
+  HEADBAND_COLORS,
+  IDioramaRenderer,
+  VEST_COLORS,
+} from '../types';
+import { Locale, TRANSLATIONS, TranslationBundle } from '../i18n/translations';
+import { StoryStorage } from '../storage';
+import { SoundManager } from '../audio/SoundManager';
+
+type PlaybackSpeed = 1 | 2 | 4;
+
+interface SlotPointer {
+  track: TrackId;
+  index: number;
+}
+
+interface DragState {
+  src: SlotPointer;
+  startX: number;
+  startY: number;
+  active: boolean;
+  ghostEl: HTMLElement | null;
+  target: SlotPointer | null;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderSpeciesBadgeSvg(appearance: CharacterAppearance, size = 24): string {
+  const palettes = FUR_PALETTES[appearance.species];
+  const palette = palettes.find((p) => p.id === appearance.furPaletteId) ?? palettes[0];
+  const main = palette.main;
+  const accent = palette.accent;
+  const band =
+    appearance.headbandColor !== 'none'
+      ? `<path d="M8.2 12.2C11 10.6 21 10.6 23.8 12.2L23.2 14.3C20.5 13 11.5 13 8.8 14.3Z" fill="${escapeHtml(appearance.headbandColor)}"/>`
+      : '';
+
+  switch (appearance.species) {
+    case 'fox':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M5 7L12 12L16 11L20 12L27 7L26 18C26 23.5 21.5 27 16 27C10.5 27 6 23.5 6 18L5 7Z" fill="${main}"/>
+        <path d="M6 18C9 18 12.5 21.5 16 27C19.5 21.5 23 18 26 18C25 23 21 27 16 27C11 27 7 23 6 18Z" fill="${accent}"/>
+        ${band}
+        <circle cx="12" cy="17" r="1.7" fill="#163656"/>
+        <circle cx="20" cy="17" r="1.7" fill="#163656"/>
+        <circle cx="16" cy="22" r="2" fill="#163656"/>
+      </svg>`;
+    case 'cat':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M6.5 7L12 11.5C13.3 11 14.6 10.8 16 10.8C17.4 10.8 18.7 11 20 11.5L25.5 7L25.2 18C25.2 23.2 21.1 26.8 16 26.8C10.9 26.8 6.8 23.2 6.8 18L6.5 7Z" fill="${main}"/>
+        <ellipse cx="16" cy="21" rx="5.2" ry="3.8" fill="${accent}"/>
+        ${band}
+        <circle cx="12" cy="17.2" r="1.6" fill="#163656"/>
+        <circle cx="20" cy="17.2" r="1.6" fill="#163656"/>
+        <path d="M14.8 19.8L16 21.2L17.2 19.8H14.8Z" fill="#E56353"/>
+      </svg>`;
+    case 'capybara':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <circle cx="9.5" cy="11.5" r="3.1" fill="${accent}"/>
+        <circle cx="22.5" cy="11.5" r="3.1" fill="${accent}"/>
+        <rect x="6" y="10" width="20" height="16.5" rx="9" fill="${main}"/>
+        <ellipse cx="16" cy="21.2" rx="6.2" ry="4.2" fill="${accent}"/>
+        ${band}
+        <circle cx="11.8" cy="16.2" r="1.5" fill="#163656"/>
+        <circle cx="20.2" cy="16.2" r="1.5" fill="#163656"/>
+        <circle cx="14.2" cy="20.5" r="1.1" fill="#163656"/>
+        <circle cx="17.8" cy="20.5" r="1.1" fill="#163656"/>
+      </svg>`;
+  }
+}
+
+function renderSpeciesIconSvg(species: AnimalSpecies, size = 18): string {
+  const first = FUR_PALETTES[species][0];
+  return renderSpeciesBadgeSvg(
+    {
+      species,
+      furPaletteId: first.id,
+      headbandColor: 'none',
+      vestColor: VEST_COLORS[0].color,
+    },
+    size,
+  );
+}
+
+function renderCharacterBustSvg(appearance: CharacterAppearance): string {
+  const palettes = FUR_PALETTES[appearance.species];
+  const palette = palettes.find((p) => p.id === appearance.furPaletteId) ?? palettes[0];
+  const main = palette.main;
+  const accent = palette.accent;
+  const vest = escapeHtml(appearance.vestColor);
+  const bandColor = appearance.headbandColor !== 'none' ? escapeHtml(appearance.headbandColor) : null;
+
+  // 3/4 angled upper-torso + head bust facing right toward the speech bubble
+  const torso = `
+    <path d="M14 66 C15 51 25 46 35 46 C46 46 54 52 55 66 Z" fill="${vest}" stroke="#2B2933" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M30 46 L36 56 L42 46 Z" fill="${accent}"/>
+    <path d="M23 49 L23 66 M47 49 L47 66" stroke="rgba(0,0,0,0.16)" stroke-width="2"/>
+  `;
+
+  if (appearance.species === 'fox') {
+    const band = bandColor
+      ? `<path d="M14 20 L10 17 L13 24 Z" fill="${bandColor}"/>
+         <path d="M18 24 C25 20.5 42 20.5 48 24.5 L47 28 C41 24.8 25 24.8 18.5 27.8 Z" fill="${bandColor}"/>`
+      : '';
+    return `<svg class="bust-svg" viewBox="0 0 68 68" fill="none" aria-hidden="true">
+      ${torso}
+      <path d="M15 10 L26 19 L20 26 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M17.5 13.5 L24 19.5 L20.5 23.5 Z" fill="${accent}"/>
+      <path d="M47 9 L38 18.5 L46 25 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
+      <ellipse cx="34" cy="31" rx="16.5" ry="14.5" fill="${main}" stroke="#2B2933" stroke-width="2"/>
+      <path d="M20 33 C25 32 30 37 36 45 C43 44 50 39 52 34 C54 33 55 31 52 29 C46 29 38 30 20 33 Z" fill="${accent}"/>
+      ${band}
+      <ellipse cx="31" cy="29.5" rx="2.2" ry="2.6" fill="#231F20"/>
+      <circle cx="31.7" cy="28.6" r="0.8" fill="#FFFFFF"/>
+      <ellipse cx="42.5" cy="29.2" rx="2.1" ry="2.5" fill="#231F20"/>
+      <circle cx="43.1" cy="28.4" r="0.8" fill="#FFFFFF"/>
+      <circle cx="52.2" cy="31.8" r="2.3" fill="#231F20"/>
+      <path d="M36 37.5 Q40 40.5 43.5 37.8" stroke="#231F20" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  if (appearance.species === 'cat') {
+    const band = bandColor
+      ? `<path d="M14 21 L10 18 L13 25 Z" fill="${bandColor}"/>
+         <path d="M19 24.5 C26 21.2 41 21.2 47.5 24.8 L46.8 28.2 C40.5 25.2 26 25.2 19.5 28 Z" fill="${bandColor}"/>`
+      : '';
+    return `<svg class="bust-svg" viewBox="0 0 68 68" fill="none" aria-hidden="true">
+      ${torso}
+      <path d="M18 11 L28 19 L19 26 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M46 11 L38 19 L47 26 Z" fill="${main}" stroke="#2B2933" stroke-width="1.8" stroke-linejoin="round"/>
+      <ellipse cx="34" cy="31.5" rx="15.5" ry="14" fill="${main}" stroke="#2B2933" stroke-width="2"/>
+      <ellipse cx="38" cy="36" rx="8.5" ry="5.8" fill="${accent}"/>
+      ${band}
+      <ellipse cx="30.5" cy="29.5" rx="2.2" ry="2.5" fill="#231F20"/>
+      <circle cx="31.2" cy="28.7" r="0.8" fill="#FFFFFF"/>
+      <ellipse cx="42" cy="29.5" rx="2.2" ry="2.5" fill="#231F20"/>
+      <circle cx="42.7" cy="28.7" r="0.8" fill="#FFFFFF"/>
+      <path d="M37.5 33.2 L40.5 33.2 L39 35.2 Z" fill="#E56353"/>
+      <path d="M36 37.2 Q39 39.5 42 37.2" stroke="#231F20" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M16 33 L23 34 M16 37 L23 36.5 M48 34 L54 33 M48 36.5 L54 37" stroke="#2B2933" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  // Capybara 3/4 bust
+  const band = bandColor
+    ? `<path d="M14 21 L10 18.5 L13 25 Z" fill="${bandColor}"/>
+       <path d="M17.5 23.5 C24 20.5 39 20.5 45 23.8 L44.4 27.2 C38.5 24.5 24 24.5 18 27 Z" fill="${bandColor}"/>`
+    : '';
+  return `<svg class="bust-svg" viewBox="0 0 68 68" fill="none" aria-hidden="true">
+    ${torso}
+    <circle cx="21" cy="18" r="4.2" fill="${accent}" stroke="#2B2933" stroke-width="1.7"/>
+    <circle cx="37" cy="17.5" r="3.9" fill="${accent}" stroke="#2B2933" stroke-width="1.7"/>
+    <rect x="17" y="18" width="35" height="25" rx="11.5" fill="${main}" stroke="#2B2933" stroke-width="2"/>
+    <rect x="36" y="24" width="18" height="17" rx="7.5" fill="${accent}" stroke="#2B2933" stroke-width="1.7"/>
+    ${band}
+    <path d="M27.5 27.5 Q30.2 25.8 32.8 27.5" stroke="#231F20" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="44" cy="29.5" r="1.5" fill="#231F20"/>
+    <circle cx="49.5" cy="29.5" r="1.5" fill="#231F20"/>
+    <path d="M41.5 36.5 Q45.5 38.8 49 36.8" stroke="#231F20" stroke-width="1.7" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function renderActionSvg(action: ActionKind, size = 22): string {
+  switch (action) {
+    case 'forward':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 19.5V5.5"/>
+        <path d="M6.5 11L12 5.5L17.5 11"/>
+      </svg>`;
+    case 'left':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M16.5 19.5V14.5C16.5 11.7 14.3 9.5 11.5 9.5H5.5"/>
+        <path d="M9.5 5.5L5 9.5L9.5 13.5"/>
+      </svg>`;
+    case 'right':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7.5 19.5V14.5C7.5 11.7 9.7 9.5 12.5 9.5H18.5"/>
+        <path d="M14.5 5.5L19 9.5L14.5 13.5"/>
+      </svg>`;
+    case 'call1':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.5L19 5.5L21.5 12L19 18.5L12 21.5L5 18.5L2.5 12L5 5.5L12 2.5Z" fill="rgba(255,255,255,0.18)" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M12.6 8.2V16.2M10.1 10.1L12.6 8.2" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    case 'call2':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.5L19 5.5L21.5 12L19 18.5L12 21.5L5 18.5L2.5 12L5 5.5L12 2.5Z" fill="rgba(255,255,255,0.18)" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M9.6 10.3A2.4 2.4 0 0 1 14.3 10.8C14.3 12.4 11.8 13.5 9.5 15.9H14.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    case 'flip':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2.4L14.6 9.4L21.6 12L14.6 14.6L12 21.6L9.4 14.6L2.4 12L9.4 9.4L12 2.4Z"/>
+      </svg>`;
+  }
+}
+
+function renderSignalShapeSvg(signal: SignalColor, size = 10): string {
+  switch (signal) {
+    case 'amber':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="4.8"/></svg>`;
+    case 'coral':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M6 1L11 6L6 11L1 6Z"/></svg>`;
+    case 'sky':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M6 1.2L11 10.2H1Z"/></svg>`;
+  }
+}
+
+const CONFETTI_COLORS = [
+  '#FFD43B',
+  '#FF595E',
+  '#4CC9F0',
+  '#7BE854',
+  '#B07CFF',
+  '#FF9238',
+] as const;
+
+function renderConfettiHtml(): string {
+  const pieces: string[] = [];
+  for (let i = 0; i < 38; i++) {
+    const left = ((i * 37 + 11) % 96) + 2;
+    const delay = ((i * 17) % 18) * 0.08;
+    const dur = 2.4 + ((i * 13) % 14) * 0.14;
+    const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+    const isRibbon = i % 3 === 0;
+    const w = isRibbon ? 7 : 10;
+    const h = isRibbon ? 15 : 9;
+    const rot = (i * 47) % 360;
+    pieces.push(
+      `<span class="confetti-piece" style="left:${left}%;width:${w}px;height:${h}px;background:${color};animation-delay:${delay.toFixed(2)}s;animation-duration:${dur.toFixed(2)}s;--c-rot:${rot}deg"></span>`,
+    );
+  }
+  return `<div class="confetti-layer" aria-hidden="true">${pieces.join('')}</div>`;
+}
+
+function formatElapsedTime(totalSeconds: number): string {
+  const clamped = Math.max(1, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
+function renderFloatingPointerSvg(): string {
+  return `<span class="floating-action-arrow" aria-hidden="true">
+    <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+      <path d="M16 29L4.5 16.2C3.3 14.9 4.2 12.8 6 12.8H11V5.5C11 4.1 12.1 3 13.5 3H18.5C19.9 3 21 4.1 21 5.5V12.8H26C27.8 12.8 28.7 14.9 27.5 16.2L16 29Z" fill="#FFD43B" stroke="#7A3E00" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M13.5 5.2H18.5V14.2H24.2L16 23.5L7.8 14.2H13.5V5.2Z" fill="#FFF3A1" fill-opacity="0.55"/>
+    </svg>
+  </span>`;
+}
+
+let starUidCounter = 0;
+
+function renderStarSvg(earned: boolean, className: string): string {
+  // Plump, chubby, rounded-tip Om-Nom style 5-point star silhouette (64x64)
+  const chubbyStarPath =
+    'M29.9 10.4 Q32 6.2 34.1 10.4 L39.5 19.1 Q40.7 21.0 43.4 21.7 L53.0 24.1 Q57.6 25.2 54.2 28.2 L47.5 35.9 Q46.1 37.6 46.3 40.4 L47.0 50.2 Q47.5 54.8 43.4 52.5 L34.3 48.7 Q32.0 47.8 29.7 48.7 L20.6 52.5 Q16.5 54.8 17.0 50.2 L17.7 40.4 Q17.9 37.6 16.5 35.9 L9.8 28.2 Q6.4 25.2 11.0 24.1 L20.6 21.7 Q23.3 21.0 24.5 19.1 Z';
+
+  if (earned) {
+    const uid = ++starUidCounter;
+    const bodyGrad = `omStarBody_${uid}`;
+    const glossGrad = `omStarGloss_${uid}`;
+    return `<svg class="star-svg is-earned ${className}" viewBox="0 0 64 68" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="${bodyGrad}" x1="18" y1="8" x2="46" y2="55" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FFF380"/>
+          <stop offset="42%" stop-color="#FFCA1A"/>
+          <stop offset="100%" stop-color="#F08700"/>
+        </linearGradient>
+        <linearGradient id="${glossGrad}" x1="24" y1="10" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.78"/>
+          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+        </linearGradient>
+      </defs>
+      <!-- 3D extruded caramel bottom lip -->
+      <g transform="translate(0, 3.6)">
+        <path d="${chubbyStarPath}" fill="#B35600" stroke="#9C4800" stroke-width="2.8" stroke-linejoin="round"/>
+      </g>
+      <!-- Plump golden star body -->
+      <path d="${chubbyStarPath}" fill="url(#${bodyGrad})" stroke="#C46200" stroke-width="2.6" stroke-linejoin="round"/>
+      <!-- Soft puffy upper dome sheen -->
+      <path d="M30.5 11.8 Q32 9.0 33.5 11.8 L38.4 19.8 Q39.8 22.0 42.5 22.6 L50.2 24.5 Q40 28.5 28 29.5 Q18.5 30.2 13.5 24.6 L21.4 22.6 Q24.1 22.0 25.5 19.8 Z" fill="url(#${glossGrad})"/>
+      <!-- Signature Om-Nom cartoon specular shine droplet & dot -->
+      <ellipse cx="26.2" cy="19.5" rx="3.4" ry="1.9" transform="rotate(-32 26.2 19.5)" fill="#FFFFFF" fill-opacity="0.88"/>
+      <circle cx="21.2" cy="24.2" r="1.4" fill="#FFFFFF" fill-opacity="0.82"/>
+    </svg>`;
+  }
+
+  return `<svg class="star-svg is-missing ${className}" viewBox="0 0 64 68" fill="none" aria-hidden="true">
+    <path d="${chubbyStarPath}" fill="none" stroke="currentColor" stroke-width="4.2" stroke-dasharray="6.2 5.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+export class GameApp {
+  private root: HTMLElement;
+  private allLevels: LevelDef[];
+  private storage: StoryStorage;
+  private sound: SoundManager;
+  private renderer!: IDioramaRenderer;
+  private resizeObserver: ResizeObserver | null = null;
+
+  private currentLevel!: LevelDef;
+  private program!: ProgramSlots;
+  private selectedSlot: SlotPointer = { track: 'main', index: 0 };
+  private pendingSignal: SignalColor | null = null;
+
+  private simulationResult: SimulationResult | null = null;
+  private snapshotIndex = 0;
+  private isPlaying = false;
+  private speed: PlaybackSpeed = 1;
+  private playTimerId: number | null = null;
+  private victoryDelayId: number | null = null;
+  private showVictoryToast = false;
+  private levelStartedAtMs = Date.now();
+  private lastWinElapsedSec = 1;
+  private tutorialDismissed = false;
+  private showStartScreen = true;
+
+  private openModal: 'none' | 'menu' | 'levels' | 'wardrobe' | 'saves' | 'options' | 'new-game' =
+    'none';
+  private levelsModalView: 'chapter' | 'chapters' = 'chapter';
+  private viewingChapterId = 1;
+  private newGameDraft: {
+    explorerName: string;
+    appearance: CharacterAppearance;
+  } | null = null;
+  private dragState: DragState | null = null;
+  private turntablePreview: CharacterTurntablePreview | null = null;
+  private turntableResizeObserver: ResizeObserver | null = null;
+
+  // Permanent DOM containers so WebGL canvas & tutorial speech bubble never flash on re-render
+  private canvasHostEl!: HTMLElement;
+  private hudEl!: HTMLElement;
+  private stageOverlayEl!: HTMLElement;
+  private dockWrapEl!: HTMLElement;
+  private tutorialHostEl!: HTMLElement;
+  private dockContentEl!: HTMLElement;
+  private modalRootEl!: HTMLElement;
+  private transitionVeilEl!: HTMLElement;
+  private transitionTimerId: number | null = null;
+  private lastBustSignature = '';
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.allLevels = getAllLevels();
+    const firstLevelId = this.allLevels[0]?.id ?? null;
+    this.storage = new StoryStorage(firstLevelId);
+    const initialSave = this.storage.getSave();
+    this.sound = new SoundManager(initialSave.sfxEnabled, initialSave.musicEnabled);
+    this.syncMusicContext();
+
+    this.buildShell();
+    this.renderer = new DioramaRenderer(this.canvasHostEl);
+    this.renderer.setCameraMode(initialSave.cameraMode);
+    this.renderer.setPlayerAppearance(initialSave.appearance);
+
+    this.bindGlobalEvents();
+
+    const startLevel = this.resolveInitialLevel();
+    this.loadLevel(startLevel);
+  }
+
+  private get locale(): Locale {
+    return this.storage.getSave().locale;
+  }
+
+  private get t(): TranslationBundle {
+    return TRANSLATIONS[this.locale];
+  }
+
+  private syncMusicContext(): void {
+    // Only play title-menu music when actually on the Start Screen!
+    // Opening Menu / Story Map / Saved Games while inside gameplay keeps the game music playing.
+    if (this.showStartScreen) {
+      this.sound.setMusicTrack('menu');
+      return;
+    }
+    const chapterId = this.currentLevel?.chapterId ?? 1;
+    this.sound.setMusicTrack(chapterId >= 4 ? 'ruins' : 'game');
+  }
+
+  private runScreenTransition(onMidpoint: () => void): void {
+    if (this.transitionTimerId !== null) {
+      window.clearTimeout(this.transitionTimerId);
+      this.transitionTimerId = null;
+    }
+    this.transitionVeilEl.classList.add('is-active');
+    this.transitionTimerId = window.setTimeout(() => {
+      this.transitionTimerId = null;
+      onMidpoint();
+      // Hold one animation frame so new DOM paints behind the veil before fading out smoothly
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          this.transitionVeilEl.classList.remove('is-active');
+        });
+      });
+    }, 260);
+  }
+
+  private resolveInitialLevel(): LevelDef {
+    const save = this.storage.getSave();
+    const found = this.allLevels.find(
+      (lvl) => lvl.id === save.lastLevelId && this.storage.isLevelUnlocked(lvl.id),
+    );
+    return found ?? this.allLevels[0];
+  }
+
+  private buildShell(): void {
+    this.root.innerHTML = '';
+    const shell = document.createElement('div');
+    shell.className = 'game-shell';
+
+    this.canvasHostEl = document.createElement('div');
+    this.canvasHostEl.className = 'stage-canvas-host';
+
+    this.hudEl = document.createElement('header');
+    this.hudEl.className = 'hud-bar';
+
+    this.stageOverlayEl = document.createElement('div');
+    this.stageOverlayEl.className = 'stage-overlay-layer';
+
+    this.dockWrapEl = document.createElement('section');
+    this.dockWrapEl.className = 'bottom-dock-wrap';
+
+    this.tutorialHostEl = document.createElement('div');
+    this.tutorialHostEl.className = 'tutorial-host-layer';
+
+    this.dockContentEl = document.createElement('div');
+    this.dockContentEl.className = 'dock-cards-stack';
+
+    this.dockWrapEl.appendChild(this.tutorialHostEl);
+    this.dockWrapEl.appendChild(this.dockContentEl);
+
+    this.modalRootEl = document.createElement('div');
+    this.modalRootEl.className = 'modal-root';
+
+    this.transitionVeilEl = document.createElement('div');
+    this.transitionVeilEl.className = 'screen-transition-veil';
+    this.transitionVeilEl.setAttribute('aria-hidden', 'true');
+
+    shell.appendChild(this.canvasHostEl);
+    shell.appendChild(this.hudEl);
+    shell.appendChild(this.stageOverlayEl);
+    shell.appendChild(this.dockWrapEl);
+    shell.appendChild(this.modalRootEl);
+    shell.appendChild(this.transitionVeilEl);
+
+    this.root.appendChild(shell);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.renderer.resize();
+      });
+      this.resizeObserver.observe(this.canvasHostEl);
+    }
+  }
+
+  private handleAudioUnlock = (): void => {
+    this.sound.unlock();
+  };
+
+  private bindGlobalEvents(): void {
+    window.addEventListener('resize', this.handleWindowResize);
+    window.addEventListener('pointerdown', this.handleAudioUnlock, { passive: true });
+    window.addEventListener('keydown', this.handleAudioUnlock, { passive: true });
+    window.addEventListener('keydown', this.handleWindowKeyDown);
+    window.addEventListener('pointermove', this.handlePointerMove);
+    window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerCancel);
+
+    this.hudEl.addEventListener('click', this.handleHudClick);
+    this.stageOverlayEl.addEventListener('click', this.handleStageOverlayClick);
+    this.dockWrapEl.addEventListener('click', this.handleDockClick);
+    this.dockWrapEl.addEventListener('pointerdown', this.handleDockPointerDown);
+    this.dockWrapEl.addEventListener('keydown', this.handleDockKeyDown);
+    this.modalRootEl.addEventListener('click', this.handleModalClick);
+    this.modalRootEl.addEventListener('input', this.handleModalInput);
+    this.modalRootEl.addEventListener('keydown', this.handleModalKeyDown);
+  }
+
+  private handleWindowResize = (): void => {
+    this.renderer.resize();
+    this.turntablePreview?.resize();
+  };
+
+  dispose(): void {
+    this.stopPlayback();
+    this.clearVictoryDelay();
+    if (this.transitionTimerId !== null) {
+      window.clearTimeout(this.transitionTimerId);
+      this.transitionTimerId = null;
+    }
+    this.cleanupDragGhost();
+    this.disposeTurntable();
+    this.resizeObserver?.disconnect();
+    window.removeEventListener('resize', this.handleWindowResize);
+    window.removeEventListener('pointerdown', this.handleAudioUnlock);
+    window.removeEventListener('keydown', this.handleAudioUnlock);
+    window.removeEventListener('keydown', this.handleWindowKeyDown);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerCancel);
+    this.sound.dispose();
+    this.renderer.dispose();
+  }
+
+  private disposeTurntable(): void {
+    this.turntableResizeObserver?.disconnect();
+    this.turntableResizeObserver = null;
+    if (this.turntablePreview) {
+      this.turntablePreview.dispose();
+      this.turntablePreview = null;
+    }
+  }
+
+  private loadLevel(level: LevelDef): void {
+    this.stopPlayback();
+    this.clearVictoryDelay();
+
+    this.currentLevel = level;
+    if (!this.showStartScreen) {
+      this.storage.setLastLevelId(level.id);
+    }
+
+    const saved = this.storage.getSavedPlan(level);
+    this.program = saved ?? createEmptyProgram(level.slotLimits);
+    this.selectedSlot = { track: 'main', index: 0 };
+    this.pendingSignal = null;
+    this.simulationResult = null;
+    this.snapshotIndex = 0;
+    this.showVictoryToast = false;
+    this.levelStartedAtMs = Date.now();
+    this.tutorialDismissed = false;
+    this.syncGuidedCursor();
+
+    const initial = createInitialSnapshot(level);
+    this.renderer.setBiome(level.biome);
+    this.renderer.loadLevel(level, initial);
+
+    this.renderAll();
+  }
+
+  private getCurrentSnapshot(): SimulationSnapshot {
+    if (this.simulationResult && this.simulationResult.snapshots[this.snapshotIndex]) {
+      return this.simulationResult.snapshots[this.snapshotIndex];
+    }
+    return createInitialSnapshot(this.currentLevel);
+  }
+
+  private onProgramEdited(): void {
+    const wasMidRun = this.isPlaying || this.snapshotIndex > 0;
+    this.stopPlayback();
+    this.clearVictoryDelay();
+    this.showVictoryToast = false;
+    this.simulationResult = null;
+    this.snapshotIndex = 0;
+    this.storage.savePlan(this.currentLevel.id, this.program);
+    if (wasMidRun) {
+      this.renderer.applySnapshot(createInitialSnapshot(this.currentLevel), 180);
+    }
+    this.renderGameplayZones();
+  }
+
+  private getTrackArray(track: TrackId): (Instruction | null)[] {
+    return this.program[track];
+  }
+
+  private getSelectedInstruction(): Instruction | null {
+    const arr = this.getTrackArray(this.selectedSlot.track);
+    return arr[this.selectedSlot.index] ?? null;
+  }
+
+  private isNestedTotemAllowed(): boolean {
+    return this.currentLevel.chapterId >= 4;
+  }
+
+  private isGuidedSpotlightLevel(): boolean {
+    const tut = this.currentLevel.tutorial;
+    return Boolean(tut?.spotlightSteps || tut?.guidedStages?.length);
+  }
+
+  private syncGuidedCursor(): void {
+    const guided = this.getActiveGuidedState();
+    if (guided.mode === 'guided-stage') {
+      this.selectedSlot = {
+        track: guided.stage.track,
+        index: guided.firstMissingIndex,
+      };
+    } else if (guided.mode === 'select-actions') {
+      const firstEmpty = this.program.main.findIndex((s) => s === null);
+      if (firstEmpty !== -1) {
+        this.selectedSlot = { track: 'main', index: firstEmpty };
+      }
+    }
+  }
+
+  private advanceCursorAfterInsert(track: TrackId, insertedIndex: number): void {
+    const arr = this.getTrackArray(track);
+    for (let i = insertedIndex + 1; i < arr.length; i++) {
+      if (arr[i] === null) {
+        this.selectedSlot = { track, index: i };
+        return;
+      }
+    }
+    for (let i = 0; i < insertedIndex; i++) {
+      if (arr[i] === null) {
+        this.selectedSlot = { track, index: i };
+        return;
+      }
+    }
+    // When finishing a Totem track (r1 / r2), automatically hop up to the first empty slot in Main Path!
+    if (track !== 'main') {
+      const mainEmpty = this.program.main.findIndex((s) => s === null);
+      if (mainEmpty !== -1) {
+        this.selectedSlot = { track: 'main', index: mainEmpty };
+        return;
+      }
+    }
+    this.selectedSlot = {
+      track,
+      index: Math.min(insertedIndex + 1, Math.max(0, arr.length - 1)),
+    };
+  }
+
+  private insertAction(action: ActionKind): void {
+    const { track, index } = this.selectedSlot;
+    if (
+      (action === 'call1' || action === 'call2') &&
+      track !== 'main' &&
+      !this.isNestedTotemAllowed()
+    ) {
+      return;
+    }
+    const arr = this.getTrackArray(track);
+    if (index < 0 || index >= arr.length) return;
+
+    const existing = arr[index];
+    const condition = this.pendingSignal ?? existing?.condition;
+    arr[index] = condition ? { action, condition } : { action };
+    this.pendingSignal = null;
+
+    this.sound.playActionInsert(index);
+    const tut = this.currentLevel.tutorial;
+    if (
+      tut &&
+      !this.isGuidedSpotlightLevel() &&
+      tut.highlightPalette === action
+    ) {
+      this.tutorialDismissed = true;
+    }
+
+    this.advanceCursorAfterInsert(track, index);
+    this.syncGuidedCursor();
+    this.onProgramEdited();
+  }
+
+  private toggleSignalOnSelection(signal: SignalColor): void {
+    const { track, index } = this.selectedSlot;
+    const arr = this.getTrackArray(track);
+    const existing = arr[index];
+    this.sound.playRuneToggle();
+    const tut = this.currentLevel.tutorial;
+    if (
+      tut &&
+      !tut.spotlightSteps &&
+      !tut.guidedStages?.length &&
+      tut.highlightPalette === signal
+    ) {
+      this.tutorialDismissed = true;
+    }
+    if (existing) {
+      if (existing.condition === signal) {
+        arr[index] = { action: existing.action };
+      } else {
+        arr[index] = { action: existing.action, condition: signal };
+      }
+      this.pendingSignal = null;
+      this.onProgramEdited();
+    } else {
+      this.pendingSignal = this.pendingSignal === signal ? null : signal;
+      this.renderDock();
+    }
+  }
+
+  private clearSlot(track: TrackId, index: number): void {
+    const arr = this.getTrackArray(track);
+    if (index < 0 || index >= arr.length) return;
+    if (arr[index] === null) return;
+    arr[index] = null;
+    this.selectedSlot = { track, index };
+    this.pendingSignal = null;
+    this.sound.playDeleteSwoosh(false);
+    this.onProgramEdited();
+  }
+
+  private clearAllSlots(): void {
+    this.program = createEmptyProgram(this.currentLevel.slotLimits);
+    this.selectedSlot = { track: 'main', index: 0 };
+    this.pendingSignal = null;
+    this.syncGuidedCursor();
+    this.sound.playDeleteSwoosh(true);
+    this.onProgramEdited();
+  }
+
+  private ensureSimulated(): SimulationResult {
+    if (!this.simulationResult) {
+      this.simulationResult = simulateProgram(this.currentLevel, this.program);
+      this.snapshotIndex = 0;
+    }
+    return this.simulationResult;
+  }
+
+  private togglePlayPause(): void {
+    if (this.isPlaying) {
+      this.sound.playMenuClick();
+      this.stopPlayback();
+      this.renderGameplayZones();
+      return;
+    }
+
+    const result = this.ensureSimulated();
+    if (result.snapshots.length <= 1) {
+      this.snapshotIndex = 0;
+      this.renderGameplayZones();
+      return;
+    }
+
+    this.sound.playRunStart();
+    this.showVictoryToast = false;
+    this.clearVictoryDelay();
+
+    if (this.snapshotIndex >= result.snapshots.length - 1) {
+      this.snapshotIndex = 0;
+      this.renderer.applySnapshot(result.snapshots[0], 140);
+    }
+
+    if (this.currentLevel.tutorial && !this.isGuidedSpotlightLevel()) {
+      this.tutorialDismissed = true;
+    }
+
+    this.isPlaying = true;
+    this.renderGameplayZones();
+    this.scheduleNextTick();
+  }
+
+  private scheduleNextTick(): void {
+    if (!this.isPlaying || !this.simulationResult) return;
+    const tickMs = Math.round(520 / this.speed);
+    this.playTimerId = window.setTimeout(() => {
+      this.playTimerId = null;
+      if (!this.isPlaying || !this.simulationResult) return;
+
+      if (this.snapshotIndex < this.simulationResult.snapshots.length - 1) {
+        const prevSnap = this.simulationResult.snapshots[this.snapshotIndex];
+        this.snapshotIndex++;
+        const snap = this.simulationResult.snapshots[this.snapshotIndex];
+
+        if (!prevSnap.bonusCollected && snap.bonusCollected) {
+          this.sound.playGemPickup();
+        }
+        if (snap.status === 'failed_hazard') {
+          this.sound.playWaterSplash();
+        } else if (snap.player.leaped || snap.twin?.leaped) {
+          this.sound.playBouncePad();
+        } else if (snap.player.bonkedWall || snap.twin?.bonkedWall) {
+          this.sound.playWallBump();
+        } else if (
+          snap.player.x !== prevSnap.player.x ||
+          snap.player.y !== prevSnap.player.y ||
+          snap.player.dir !== prevSnap.player.dir
+        ) {
+          this.sound.playStepMove();
+        }
+
+        this.renderer.applySnapshot(snap, Math.max(85, Math.round(tickMs * 0.85)));
+        this.renderGameplayZones();
+
+        if (this.snapshotIndex >= this.simulationResult.snapshots.length - 1) {
+          this.handleReachedSimulationEnd();
+        } else {
+          this.scheduleNextTick();
+        }
+      } else {
+        this.handleReachedSimulationEnd();
+      }
+    }, tickMs);
+  }
+
+  private resetPlayback(recenterCamera = false): void {
+    this.stopPlayback();
+    this.clearVictoryDelay();
+    this.showVictoryToast = false;
+    this.snapshotIndex = 0;
+    const snap = this.simulationResult
+      ? this.simulationResult.snapshots[0]
+      : createInitialSnapshot(this.currentLevel);
+    this.renderer.applySnapshot(snap, 180);
+    if (recenterCamera) {
+      this.renderer.recenterOnPlayer?.();
+    }
+    this.renderGameplayZones();
+  }
+
+  private cycleSpeed(): void {
+    this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 4 : 1;
+    this.renderDock();
+  }
+
+  private stopPlayback(): void {
+    this.isPlaying = false;
+    if (this.playTimerId !== null) {
+      window.clearTimeout(this.playTimerId);
+      this.playTimerId = null;
+    }
+  }
+
+  private clearVictoryDelay(): void {
+    if (this.victoryDelayId !== null) {
+      window.clearTimeout(this.victoryDelayId);
+      this.victoryDelayId = null;
+    }
+  }
+
+  private handleReachedSimulationEnd(): void {
+    this.stopPlayback();
+    if (!this.simulationResult) return;
+
+    if (this.simulationResult.finalStatus === 'won') {
+      this.tutorialDismissed = true;
+      this.lastWinElapsedSec = Math.max(
+        1,
+        Math.round((Date.now() - this.levelStartedAtMs) / 1000),
+      );
+      this.sound.playVictory(this.simulationResult.starsEarned as 1 | 2 | 3);
+      const nextLevel = this.getNextStoryLevel();
+      this.storage.recordStars(
+        this.currentLevel.id,
+        this.simulationResult.starsEarned,
+        nextLevel?.id ?? null,
+      );
+      const expectedIndex = this.snapshotIndex;
+      this.victoryDelayId = window.setTimeout(() => {
+        this.victoryDelayId = null;
+        if (this.snapshotIndex === expectedIndex && this.simulationResult?.finalStatus === 'won') {
+          this.showVictoryToast = true;
+          this.renderStageOverlay();
+          this.renderHud();
+        }
+      }, 300);
+    } else if (
+      this.simulationResult.finalStatus === 'failed_loop' ||
+      this.simulationResult.finalStatus === 'finished_incomplete'
+    ) {
+      this.sound.playOops();
+    }
+    this.renderGameplayZones();
+  }
+
+  private getNextStoryLevel(): LevelDef | null {
+    const idx = this.allLevels.findIndex((l) => l.id === this.currentLevel.id);
+    if (idx >= 0 && idx + 1 < this.allLevels.length) {
+      return this.allLevels[idx + 1];
+    }
+    return null;
+  }
+
+  private toggleLanguage(): void {
+    const nextLocale: Locale = this.locale === 'en' ? 'es' : 'en';
+    this.storage.setLocale(nextLocale);
+    this.renderAll();
+  }
+
+  private toggleCamera(): void {
+    const current = this.renderer.getCameraMode();
+    const next = current === 'angled' ? 'straight' : 'angled';
+    this.renderer.setCameraMode(next);
+    this.storage.setCameraMode(next);
+    this.renderModal();
+  }
+
+  private formatHeroModalTitle(explorerName: string): string {
+    const trimmed = explorerName.trim();
+    if (!trimmed) return this.t.characterShort;
+    return this.locale === 'es' ? `Héroe de ${trimmed}` : `${trimmed}'s Hero`;
+  }
+
+  private getActiveCustomizerProfile(): {
+    explorerName: string;
+    appearance: CharacterAppearance;
+  } {
+    if (this.openModal === 'new-game' && this.newGameDraft) {
+      return this.newGameDraft;
+    }
+    const save = this.storage.getSave();
+    return {
+      explorerName: save.explorerName,
+      appearance: save.appearance,
+    };
+  }
+
+  private applyAppearance(next: CharacterAppearance): void {
+    if (this.openModal === 'new-game' && this.newGameDraft) {
+      this.newGameDraft = {
+        ...this.newGameDraft,
+        appearance: { ...next },
+      };
+      this.turntablePreview?.setAppearance(this.newGameDraft.appearance);
+      this.renderCustomizerControls();
+      return;
+    }
+
+    this.storage.updateAppearance(next);
+    const updated = this.storage.getSave().appearance;
+    this.renderer.setPlayerAppearance(updated);
+    this.turntablePreview?.setAppearance(updated);
+    if (!this.showStartScreen) {
+      this.renderHud();
+      this.renderStageOverlay();
+    }
+    if (this.openModal === 'wardrobe') {
+      this.renderCustomizerControls();
+    }
+  }
+
+  // =========================================================
+  // RENDERING
+  // =========================================================
+  private renderAll(): void {
+    this.syncMusicContext();
+    this.renderGameplayZones();
+    this.renderModal();
+  }
+
+  private renderGameplayZones(): void {
+    const isWonHold =
+      this.showVictoryToast ||
+      (!this.isPlaying && this.simulationResult?.finalStatus === 'won');
+    this.hudEl.style.display = this.showStartScreen || this.showVictoryToast ? 'none' : '';
+    this.dockWrapEl.style.display = this.showStartScreen || isWonHold ? 'none' : '';
+    if (this.showStartScreen) {
+      this.stageOverlayEl.classList.remove('is-spotlighting', 'is-victory-open');
+      this.renderStartScreenOverlay();
+      return;
+    }
+    this.renderHud();
+    this.renderStageOverlay();
+    if (!isWonHold) {
+      this.renderDock();
+    }
+  }
+
+  private renderStartScreenOverlay(): void {
+    const t = this.t;
+    const hasSaves = this.storage.hasSavedGames();
+
+    const pillsHtml = hasSaves
+      ? `
+        <button type="button" class="ctr-pill-btn" data-action="title-continue">
+          <span class="ctr-pill-label">${escapeHtml(t.continueGame)}</span>
+        </button>
+        <button type="button" class="ctr-pill-btn" data-action="title-new-game">
+          <span class="ctr-pill-label">${escapeHtml(t.newGame)}</span>
+        </button>
+        <button type="button" class="ctr-pill-btn" data-action="title-options">
+          <span class="ctr-pill-label">${escapeHtml(t.options)}</span>
+        </button>
+      `
+      : `
+        <button type="button" class="ctr-pill-btn" data-action="title-new-game">
+          <span class="ctr-pill-label">${escapeHtml(t.newGame)}</span>
+        </button>
+        <button type="button" class="ctr-pill-btn" data-action="title-options">
+          <span class="ctr-pill-label">${escapeHtml(t.options)}</span>
+        </button>
+      `;
+
+    this.stageOverlayEl.innerHTML = `
+      <div class="start-screen-overlay">
+        <div class="title-logo-wrap">
+          <img class="title-logo-img" src="/images/logo-island-maze.png" alt="${escapeHtml(t.appTitle)}" />
+        </div>
+        <div class="title-pill-stack">
+          ${pillsHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderHud(): void {
+    const t = this.t;
+    const lvl = this.currentLevel;
+    const save = this.storage.getSave();
+    const bestStars = this.storage.getBestStars(lvl.id);
+
+    const starsHtml = [1, 2, 3]
+      .map((n) => renderStarSvg(n <= bestStars, 'hud-star'))
+      .join('');
+
+    this.hudEl.innerHTML = `
+      <div class="hud-left-group">
+        <button type="button" class="hud-round-btn hud-hero-btn glossy-3d" data-action="open-wardrobe" aria-label="${escapeHtml(t.customizeCharacter)}" title="${escapeHtml(save.explorerName)}">
+          ${renderSpeciesBadgeSvg(save.appearance, 24)}
+        </button>
+
+        <button type="button" class="hud-round-btn glossy-3d" data-action="reset-recenter" aria-label="${escapeHtml(t.reset)}" title="${escapeHtml(t.reset)}">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 12a8 8 0 1 0 2.6-5.8L4 8.5"/>
+            <path d="M4 3.5V8.5H9"/>
+          </svg>
+        </button>
+      </div>
+
+      <button type="button" class="hud-island-badge glossy-3d" data-action="open-levels" aria-label="${escapeHtml(t.islands)}">
+        <span class="hud-island-code">${lvl.chapterId}-${lvl.orderInChapter}</span>
+        <span class="hud-stars">${starsHtml}</span>
+      </button>
+
+      <button type="button" class="hud-round-btn glossy-3d" data-action="open-menu" aria-label="${escapeHtml(t.menu)}" title="${escapeHtml(t.menu)}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+          <line x1="4.5" y1="6.5" x2="19.5" y2="6.5"/>
+          <line x1="4.5" y1="12" x2="19.5" y2="12"/>
+          <line x1="4.5" y1="17.5" x2="19.5" y2="17.5"/>
+        </svg>
+      </button>
+    `;
+  }
+
+  private getActiveGuidedState():
+    | { mode: 'none' }
+    | { mode: 'select-actions' }
+    | { mode: 'press-play' }
+    | {
+        mode: 'guided-stage';
+        stage: GuidedTutorialStage;
+        firstMissingIndex: number;
+      } {
+    const tutorial = this.currentLevel.tutorial;
+    const isGuided = this.isGuidedSpotlightLevel();
+    if (
+      !tutorial ||
+      (!isGuided && this.tutorialDismissed) ||
+      this.isPlaying ||
+      this.showVictoryToast ||
+      this.snapshotIndex > 0
+    ) {
+      return { mode: 'none' };
+    }
+
+    if (tutorial.guidedStages?.length) {
+      for (const stage of tutorial.guidedStages) {
+        const arr = this.getTrackArray(stage.track);
+        const firstMissingIndex = stage.expectedActions.findIndex(
+          (expected, i) => arr[i]?.action !== expected,
+        );
+        if (firstMissingIndex !== -1) {
+          return { mode: 'guided-stage', stage, firstMissingIndex };
+        }
+      }
+      return { mode: 'press-play' };
+    }
+
+    if (!tutorial.spotlightSteps) {
+      return { mode: 'none' };
+    }
+    const filled = countProgramBlocks(this.program);
+    return filled < tutorial.spotlightSteps
+      ? { mode: 'select-actions' }
+      : { mode: 'press-play' };
+  }
+
+  private renderStageOverlay(): void {
+    const t = this.t;
+    const parts: string[] = [];
+    const guided = this.getActiveGuidedState();
+    const isSpotlighting = guided.mode !== 'none';
+
+    const isVictoryOpen =
+      this.showVictoryToast && this.simulationResult?.finalStatus === 'won';
+    this.stageOverlayEl.classList.toggle('is-spotlighting', isSpotlighting);
+    this.stageOverlayEl.classList.toggle('is-victory-open', isVictoryOpen);
+    if (isVictoryOpen) {
+      this.hudEl.style.display = 'none';
+      this.dockWrapEl.style.display = 'none';
+    }
+
+    if (this.showVictoryToast && this.simulationResult?.finalStatus === 'won') {
+      const stars = this.simulationResult.starsEarned;
+      const starPositions = ['is-left', 'is-center', 'is-right'] as const;
+      const praiseText =
+        stars >= 3 ? t.praise3Stars : stars === 2 ? t.praise2Stars : t.praise1Star;
+      const timeFormatted = formatElapsedTime(this.lastWinElapsedSec);
+
+      parts.push(`
+        <div class="victory-overlay">
+          ${renderConfettiHtml()}
+          <div class="victory-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(praiseText)}">
+            <h2 class="victory-praise-title">${escapeHtml(praiseText)}</h2>
+
+            <div class="victory-stars-arc">
+              ${[1, 2, 3]
+                .map((n, idx) => {
+                  const earned = n <= stars;
+                  return `<span class="victory-star-slot ${starPositions[idx]} ${earned ? `is-pop-${n}` : ''}">${renderStarSvg(earned, 'victory-star')}</span>`;
+                })
+                .join('')}
+            </div>
+
+            <div class="victory-time-block">
+              <div class="victory-time-row">
+                <span class="victory-time-label">${escapeHtml(t.timeLabel)}</span>
+                <span class="victory-time-val">${escapeHtml(timeFormatted)}</span>
+              </div>
+              <div class="victory-dotted-rule" aria-hidden="true"></div>
+            </div>
+
+            <div class="victory-btns-group">
+              <div class="victory-actions-row">
+                <button type="button" class="victory-btn is-replay glossy-3d" data-action="victory-replay">
+                  <svg class="victory-btn-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 12a8 8 0 1 0 2.6-5.8L4 8.5"/>
+                    <path d="M4 3.5V8.5H9"/>
+                  </svg>
+                  <span>${escapeHtml(t.replay)}</span>
+                </button>
+
+                <button type="button" class="victory-btn is-next glossy-3d" data-action="victory-next">
+                  <span>${escapeHtml(t.next)}</span>
+                  <svg class="victory-btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M6.5 4.2C6.5 3.3 7.5 2.7 8.3 3.2L19.6 10.7C20.3 11.2 20.3 12.2 19.6 12.7L8.3 20.2C7.5 20.7 6.5 20.1 6.5 19.2V4.2Z"/>
+                  </svg>
+                </button>
+              </div>
+
+              <button type="button" class="victory-btn is-menu glossy-3d" data-action="victory-menu">
+                <svg class="victory-btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" aria-hidden="true">
+                  <line x1="4.5" y1="6.5" x2="19.5" y2="6.5"/>
+                  <line x1="4.5" y1="12" x2="19.5" y2="12"/>
+                  <line x1="4.5" y1="17.5" x2="19.5" y2="17.5"/>
+                </svg>
+                <span>${escapeHtml(t.menu)}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    this.stageOverlayEl.innerHTML = parts.join('');
+  }
+
+  private renderDock(): void {
+    const t = this.t;
+    const lvl = this.currentLevel;
+    const snap = this.getCurrentSnapshot();
+    const execPtr = snap.executedPointer;
+    const activeCallers = snap.activeCallers ?? [];
+    const totalBlocks = countProgramBlocks(this.program);
+    const hasSteps = totalBlocks > 0;
+    const hasRoutines = lvl.slotLimits.r1 > 0 || lvl.slotLimits.r2 > 0;
+    const canShowHintHighlight =
+      !this.tutorialDismissed &&
+      !this.isGuidedSpotlightLevel() &&
+      !this.isPlaying &&
+      !this.showVictoryToast &&
+      this.snapshotIndex === 0;
+    const tutorialHighlight = canShowHintHighlight ? lvl.tutorial?.highlightPalette : undefined;
+    const guided = this.getActiveGuidedState();
+
+    let failurePillHtml = '';
+    if (!this.isPlaying && !this.showVictoryToast) {
+      if (snap.status === 'failed_hazard') {
+        failurePillHtml = `
+          <div class="failure-pill" role="status">
+            <span class="failure-badge-text">${escapeHtml(t.splash)}</span>
+            <button type="button" class="failure-reset-btn glossy-3d" data-action="reset-run">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12a8 8 0 1 0 2.6-5.8L4 8.5"/>
+                <path d="M4 3.5V8.5H9"/>
+              </svg>
+              <span>${escapeHtml(t.reset)}</span>
+            </button>
+          </div>
+        `;
+      } else if (snap.status === 'failed_loop' || snap.status === 'finished_incomplete') {
+        failurePillHtml = `
+          <div class="failure-pill" role="status">
+            <span class="failure-badge-text">${escapeHtml(t.oops)}</span>
+            <button type="button" class="failure-reset-btn glossy-3d" data-action="reset-run">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12a8 8 0 1 0 2.6-5.8L4 8.5"/>
+                <path d="M4 3.5V8.5H9"/>
+              </svg>
+              <span>${escapeHtml(t.reset)}</span>
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    const save = this.storage.getSave();
+
+    const renderTrack = (track: TrackId, limit: number): string => {
+      if (limit <= 0) return '';
+      const arr = this.getTrackArray(track);
+
+      let badgeHtml = '';
+      if (track === 'main' && hasRoutines) {
+        badgeHtml = `<div class="track-label-pill is-main glossy-3d" title="${escapeHtml(t.tracks.main)}">
+          ${renderSpeciesBadgeSvg(save.appearance, 19)}
+          <span>${escapeHtml(t.tracks.main)}</span>
+        </div>`;
+      } else if (track === 'r1') {
+        badgeHtml = `<div class="track-label-pill is-r1 glossy-3d" title="${escapeHtml(t.tracks.r1)}">
+          ${renderActionSvg('call1', 17)}
+          <span>${escapeHtml(t.tracks.r1)}</span>
+        </div>`;
+      } else if (track === 'r2') {
+        badgeHtml = `<div class="track-label-pill is-r2 glossy-3d" title="${escapeHtml(t.tracks.r2)}">
+          ${renderActionSvg('call2', 17)}
+          <span>${escapeHtml(t.tracks.r2)}</span>
+        </div>`;
+      }
+
+      const slotsHtml = arr
+        .slice(0, limit)
+        .map((instr, idx) => {
+          const isSelected =
+            guided.mode !== 'press-play' &&
+            this.selectedSlot.track === track &&
+            this.selectedSlot.index === idx;
+          const isExecuting =
+            execPtr !== null && execPtr.track === track && execPtr.slotIndex === idx;
+          const isCallingTotem =
+            !isExecuting &&
+            activeCallers.some((c) => c.track === track && c.slotIndex === idx);
+          const classes = [
+            'prog-slot',
+            instr ? `is-occupied glossy-3d tile-${instr.action}` : 'is-empty',
+            isSelected ? 'is-selected' : '',
+            isExecuting ? 'is-executing' : '',
+            isCallingTotem ? 'is-calling-totem' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          let inner = '';
+          if (instr) {
+            const runePlate = instr.condition
+              ? `<span class="slot-rune-plate is-${instr.condition}">${renderSignalShapeSvg(instr.condition, 8)}</span>`
+              : '';
+            const removeChip = isSelected
+              ? `<button type="button" class="slot-remove-chip" data-action="remove-slot" data-track="${track}" data-slot-index="${idx}" aria-label="${escapeHtml(t.clearTrack)}">×</button>`
+              : '';
+            inner = `
+              ${renderActionSvg(instr.action, 19)}
+              ${runePlate}
+              ${removeChip}
+            `;
+          } else if (isSelected && this.pendingSignal) {
+            inner = `
+              <span class="slot-plus-cue">+</span>
+              <span class="slot-rune-plate is-${this.pendingSignal} is-preview">${renderSignalShapeSvg(this.pendingSignal, 8)}</span>
+            `;
+          } else if (isSelected) {
+            inner = `<span class="slot-plus-cue">+</span>`;
+          }
+
+          return `
+            <div class="${classes}" data-track="${track}" data-slot-index="${idx}" role="button" tabindex="0" aria-label="${escapeHtml(t.tracks[track])} ${idx + 1}">
+              ${inner}
+            </div>
+          `;
+        })
+        .join('');
+
+      const isRunningTotemRow =
+        track !== 'main' && execPtr !== null && execPtr.track === track;
+      const rowClasses = [
+        'track-row',
+        hasRoutines && track === 'main' ? 'is-main-track' : '',
+        hasRoutines && track !== 'main' ? 'is-totem-track' : '',
+        isRunningTotemRow ? 'is-running-totem-row' : '',
+        guided.mode === 'guided-stage'
+          ? guided.stage.track === track
+            ? 'is-guided-active-row'
+            : 'is-guided-inactive-row'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return `
+        <div class="${rowClasses}" data-track-row="${track}">
+          ${badgeHtml}
+          <div class="track-slots">${slotsHtml}</div>
+        </div>
+      `;
+    };
+
+    const selectedInstr = this.getSelectedInstruction();
+    const activeSignal = selectedInstr ? selectedInstr.condition ?? null : this.pendingSignal;
+
+    const runeBarHtml =
+      lvl.allowedSignals.length > 0
+        ? `
+          <div class="rune-bar">
+            <span class="rune-bar-label">${escapeHtml(t.runeFilterLabel)}</span>
+            ${lvl.allowedSignals
+              .map((sig) => {
+                const isActive = activeSignal === sig;
+                const isTut = tutorialHighlight === sig && guided.mode === 'none';
+                return `
+                  <button type="button" class="rune-pill glossy-3d is-${sig} ${isActive ? 'is-active' : ''} ${isTut ? 'is-tutorial-highlight' : ''}" data-signal="${sig}">
+                    ${isTut ? renderFloatingPointerSvg() : ''}
+                    ${renderSignalShapeSvg(sig, 11)}
+                    <span>${escapeHtml(t.signals[sig])}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        `
+        : '';
+
+    this.dockWrapEl.classList.toggle('is-spotlighting', guided.mode !== 'none');
+    this.dockWrapEl.dataset.spotlight =
+      guided.mode === 'none'
+        ? 'none'
+        : guided.mode === 'press-play'
+          ? 'press-play'
+          : 'select-actions';
+
+    const allowNestedTotems = this.isNestedTotemAllowed();
+    const editingTotemTrack = this.selectedSlot.track !== 'main';
+
+    const paletteButtonsHtml = lvl.allowedActions
+      .map((action) => {
+        const isTotemCall = action === 'call1' || action === 'call2';
+        const isBlockedNested = isTotemCall && editingTotemTrack && !allowNestedTotems;
+        const isTut = !isBlockedNested && tutorialHighlight === action && guided.mode === 'none';
+        const isSpotTarget =
+          !isBlockedNested &&
+          ((guided.mode === 'select-actions' && action === (tutorialHighlight ?? 'forward')) ||
+            (guided.mode === 'guided-stage' && action === guided.stage.highlightAction));
+        const showPointer = isSpotTarget || isTut;
+        return `
+          <button type="button" class="palette-btn glossy-3d tile-${action} ${isTut ? 'is-tutorial-highlight' : ''} ${isSpotTarget ? 'is-spotlight-target' : ''}" data-palette-action="${action}" title="${escapeHtml(t.actions[action])}" aria-label="${escapeHtml(t.actions[action])}" ${isBlockedNested ? 'disabled' : ''}>
+            ${showPointer ? renderFloatingPointerSvg() : ''}
+            ${renderActionSvg(action, 24)}
+          </button>
+        `;
+      })
+      .join('');
+
+    const playIcon = this.isPlaying
+      ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`
+      : `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.5 4.4C7.5 3.4 8.6 2.8 9.4 3.3L19.9 10.9C20.6 11.4 20.6 12.5 19.9 13L9.4 20.6C8.6 21.1 7.5 20.5 7.5 19.5V4.4Z"/></svg>`;
+
+    const trashBtnHtml = `
+      <button type="button" class="dock-trash-btn glossy-3d" data-action="clear-all" title="${escapeHtml(t.clearTrack)}" aria-label="${escapeHtml(t.clearTrack)}" ${!hasSteps || this.isPlaying ? 'disabled' : ''}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        </svg>
+      </button>
+    `;
+
+    const shouldShowTutorial =
+      Boolean(lvl.tutorial) &&
+      (this.isGuidedSpotlightLevel() || !this.tutorialDismissed) &&
+      !this.showVictoryToast &&
+      !this.isPlaying &&
+      this.snapshotIndex === 0;
+
+    this.syncPersistentTutorialBubble(shouldShowTutorial, guided);
+
+    const isPlaySpotTarget = guided.mode === 'press-play';
+    const tracksDividerHtml = hasRoutines ? `<div class="tracks-divider" aria-hidden="true"></div>` : '';
+
+    this.dockContentEl.innerHTML = `
+      ${failurePillHtml}
+      <div class="sequence-card">
+        ${trashBtnHtml}
+        <div class="program-dock ${hasRoutines ? 'has-routines' : ''}">
+          ${renderTrack('main', lvl.slotLimits.main)}
+          ${tracksDividerHtml}
+          ${renderTrack('r1', lvl.slotLimits.r1)}
+          ${renderTrack('r2', lvl.slotLimits.r2)}
+        </div>
+      </div>
+      <div class="palette-card">
+        ${runeBarHtml}
+        <div class="palette-actions">${paletteButtonsHtml}</div>
+      </div>
+      <div class="playback-hero-bar">
+        <span class="playback-side-spacer" aria-hidden="true"></span>
+        <button type="button" class="play-hero-btn glossy-3d ${this.isPlaying ? 'is-playing' : ''} ${isPlaySpotTarget ? 'is-spotlight-target' : ''}" data-action="play-pause" aria-label="${escapeHtml(this.isPlaying ? t.pause : t.play)}" ${!hasSteps ? 'disabled' : ''}>
+          ${isPlaySpotTarget ? renderFloatingPointerSvg() : ''}
+          ${playIcon}
+          <span>${escapeHtml(this.isPlaying ? t.pause : t.play)}</span>
+        </button>
+        <button type="button" class="speed-pill-btn glossy-3d ${this.speed > 1 ? 'is-fast' : ''}" data-action="cycle-speed" aria-label="${this.speed}x" title="${this.speed}x">
+          <span>${this.speed}x</span>
+        </button>
+      </div>
+    `;
+  }
+
+  private syncPersistentTutorialBubble(
+    visible: boolean,
+    guided: ReturnType<GameApp['getActiveGuidedState']>,
+  ): void {
+    if (!visible || !this.currentLevel.tutorial) {
+      if (this.tutorialHostEl.childElementCount > 0) {
+        this.tutorialHostEl.innerHTML = '';
+        this.lastBustSignature = '';
+      }
+      return;
+    }
+
+    const hintText =
+      guided.mode === 'press-play'
+        ? this.t.tutorialTapPlay
+        : guided.mode === 'guided-stage'
+          ? guided.stage[this.locale]
+          : this.currentLevel.tutorial[this.locale];
+    const appearance = this.storage.getSave().appearance;
+    const bustSig = `${appearance.species}|${appearance.furPaletteId}|${appearance.headbandColor}|${appearance.vestColor}`;
+    let dialogEl = this.tutorialHostEl.querySelector<HTMLElement>('.tutorial-bust-dialog');
+    if (!dialogEl) {
+      this.tutorialHostEl.innerHTML = `
+        <div class="tutorial-bust-dialog" role="status">
+          <div class="bust-portrait-frame">${renderCharacterBustSvg(appearance)}</div>
+          <div class="tutorial-speech-bubble">
+            <span class="tutorial-cloud-text"></span>
+          </div>
+        </div>
+      `;
+      dialogEl = this.tutorialHostEl.querySelector<HTMLElement>('.tutorial-bust-dialog');
+      this.lastBustSignature = bustSig;
+    } else {
+      if (this.lastBustSignature !== bustSig) {
+        const bustFrame = dialogEl.querySelector<HTMLElement>('.bust-portrait-frame');
+        if (bustFrame) bustFrame.innerHTML = renderCharacterBustSvg(appearance);
+        this.lastBustSignature = bustSig;
+      }
+    }
+
+    const textEl = dialogEl?.querySelector<HTMLElement>('.tutorial-cloud-text');
+    if (textEl && textEl.textContent !== hintText) {
+      textEl.textContent = hintText;
+    }
+  }
+
+  private renderModal(): void {
+    this.syncMusicContext();
+    const isCustomizerModal = this.openModal === 'wardrobe' || this.openModal === 'new-game';
+    if (!isCustomizerModal) {
+      this.disposeTurntable();
+    }
+
+    if (this.openModal === 'none') {
+      this.modalRootEl.innerHTML = '';
+      return;
+    }
+
+    if (this.openModal === 'menu') {
+      this.modalRootEl.innerHTML = this.buildMenuModalHtml();
+      return;
+    }
+
+    if (this.openModal === 'saves') {
+      this.modalRootEl.innerHTML = this.buildSavesModalHtml();
+      return;
+    }
+
+    if (this.openModal === 'options') {
+      this.modalRootEl.innerHTML = this.buildOptionsModalHtml();
+      return;
+    }
+
+    if (this.openModal === 'levels') {
+      this.modalRootEl.innerHTML = this.buildLevelsModalHtml();
+      return;
+    }
+
+    if (isCustomizerModal) {
+      const isNewGame = this.openModal === 'new-game';
+      const profile = this.getActiveCustomizerProfile();
+      const existingHost = this.modalRootEl.querySelector<HTMLElement>(
+        `[data-customizer-mode="${this.openModal}"] .turntable-canvas-host`,
+      );
+      if (existingHost && this.turntablePreview) {
+        const titleEl = this.modalRootEl.querySelector<HTMLElement>('[data-customizer-title]');
+        if (titleEl) {
+          titleEl.textContent = isNewGame
+            ? this.t.welcomeTitle
+            : this.formatHeroModalTitle(profile.explorerName);
+        }
+        this.renderCustomizerControls();
+        return;
+      }
+
+      this.disposeTurntable();
+      this.modalRootEl.innerHTML = this.buildWardrobeModalShellHtml(isNewGame);
+      const previewHost = this.modalRootEl.querySelector<HTMLElement>('.turntable-canvas-host');
+      if (previewHost) {
+        this.turntablePreview = new CharacterTurntablePreview(
+          previewHost,
+          profile.appearance,
+          (tappedSpecies) => {
+            this.sound.playAnimalVoice(tappedSpecies);
+          },
+        );
+        if (typeof ResizeObserver !== 'undefined') {
+          this.turntableResizeObserver = new ResizeObserver(() => {
+            this.turntablePreview?.resize();
+          });
+          this.turntableResizeObserver.observe(previewHost);
+        }
+      }
+      this.renderCustomizerControls();
+    }
+  }
+
+  private buildMenuModalHtml(): string {
+    const t = this.t;
+    const save = this.storage.getSave();
+    const allIds = this.allLevels.map((l) => l.id);
+    const totalStars = this.storage.getTotalStars(allIds);
+    const maxStars = allIds.length * 3;
+    const saveCount = this.storage.getSavedGames().length;
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-sheet is-menu-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.menu)}">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <h2 class="modal-title">${escapeHtml(t.appTitle)}</h2>
+            </div>
+            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="menu-actions-stack">
+              <button type="button" class="menu-big-btn glossy-3d is-map" data-action="open-levels">
+                <span class="menu-btn-left">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+                    <line x1="9" y1="3" x2="9" y2="18"/>
+                    <line x1="15" y1="6" x2="15" y2="21"/>
+                  </svg>
+                  <span>${escapeHtml(t.storyMap)}</span>
+                </span>
+                <span class="menu-btn-badge">★ ${totalStars}/${maxStars}</span>
+              </button>
+
+              <button type="button" class="menu-big-btn glossy-3d is-wardrobe" data-action="open-wardrobe">
+                <span class="menu-btn-left">
+                  ${renderSpeciesBadgeSvg(save.appearance, 28)}
+                  <span>${escapeHtml(t.customizeCharacter)}</span>
+                </span>
+                <span class="menu-btn-badge">${escapeHtml(save.explorerName)}</span>
+              </button>
+
+              <button type="button" class="menu-big-btn glossy-3d is-saves" data-action="open-saves">
+                <span class="menu-btn-left">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                    <polyline points="17 21 17 13 7 13 7 21"/>
+                    <polyline points="7 3 7 8 15 8"/>
+                  </svg>
+                  <span>${escapeHtml(t.savedGames)}</span>
+                </span>
+                <span class="menu-btn-badge">${saveCount}</span>
+              </button>
+
+              <button type="button" class="menu-big-btn glossy-3d is-options" data-action="open-options">
+                <span class="menu-btn-left">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                  </svg>
+                  <span>${escapeHtml(t.options)}</span>
+                </span>
+              </button>
+
+              <button type="button" class="menu-home-btn glossy-3d" data-action="go-start-screen">
+                <span>${escapeHtml(t.homeScreen)}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private buildSavesModalHtml(): string {
+    const t = this.t;
+    const saves = this.storage.getSavedGames();
+    const activeId = this.storage.getActiveSaveId();
+
+    const rowsHtml = saves
+      .map((slot) => {
+        const lvl = this.allLevels.find((l) => l.id === slot.lastLevelId) ?? this.allLevels[0];
+        const slotStars = Object.values(slot.bestStars).reduce<number>((sum, val) => sum + val, 0);
+        const isActive = !this.showStartScreen && activeId === slot.id;
+        return `
+          <div class="save-slot-row">
+            <button type="button" class="save-slot-card glossy-3d ${isActive ? 'is-active' : ''}" data-action="pick-save" data-save-id="${escapeHtml(slot.id)}">
+              <span class="save-slot-left">
+                <span class="save-avatar-medallion">
+                  ${renderSpeciesBadgeSvg(slot.appearance, 28)}
+                </span>
+                <span class="save-slot-info">
+                  <span class="save-slot-name">${escapeHtml(slot.explorerName)}</span>
+                  <span class="save-slot-sub">${escapeHtml(t.islandLabel)} ${lvl.chapterId}-${lvl.orderInChapter}</span>
+                </span>
+              </span>
+              <span class="save-slot-stars">
+                ${renderStarSvg(true, 'save-star-svg')}
+                <span>${slotStars}</span>
+              </span>
+            </button>
+            <button type="button" class="save-delete-btn glossy-3d" data-action="delete-save" data-save-id="${escapeHtml(slot.id)}" aria-label="${escapeHtml(t.deleteSave)}" title="${escapeHtml(t.deleteSave)}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6M14 11v6"/>
+              </svg>
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-sheet is-menu-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.savedGames)}">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <h2 class="modal-title">${escapeHtml(t.savedGames)}</h2>
+            </div>
+            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="saves-list-stack">
+              ${rowsHtml}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private buildOptionsModalHtml(): string {
+    const t = this.t;
+    const save = this.storage.getSave();
+    const camLabel = this.renderer.getCameraMode() === 'angled' ? t.camera3D : t.cameraTop;
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-sheet is-menu-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.options)}">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <h2 class="modal-title">${escapeHtml(t.options)}</h2>
+            </div>
+            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="menu-actions-stack">
+              <div class="menu-sub-row">
+                <span>${escapeHtml(t.soundLabel)}</span>
+                <button type="button" class="menu-cam-pill glossy-3d ${save.sfxEnabled ? '' : 'is-off'}" data-action="toggle-sfx" aria-pressed="${save.sfxEnabled}">${escapeHtml(save.sfxEnabled ? t.onLabel : t.offLabel)}</button>
+              </div>
+
+              <div class="menu-sub-row">
+                <span>${escapeHtml(t.musicLabel)}</span>
+                <button type="button" class="menu-cam-pill glossy-3d ${save.musicEnabled ? '' : 'is-off'}" data-action="toggle-music" aria-pressed="${save.musicEnabled}">${escapeHtml(save.musicEnabled ? t.onLabel : t.offLabel)}</button>
+              </div>
+
+              <div class="menu-sub-row">
+                <span>${escapeHtml(t.languageLabel)}</span>
+                <button type="button" class="menu-cam-pill glossy-3d" data-action="toggle-lang">${escapeHtml(t.langDisplayName)}</button>
+              </div>
+
+              <div class="menu-sub-row">
+                <span>${escapeHtml(t.cameraLabel)}</span>
+                <button type="button" class="menu-cam-pill glossy-3d" data-action="toggle-camera">${escapeHtml(camLabel)}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private openLevelsForCurrentChapter(): void {
+    this.viewingChapterId = this.currentLevel?.chapterId ?? 1;
+    this.levelsModalView = 'chapter';
+    this.openModal = 'levels';
+    this.syncMusicContext();
+    this.renderModal();
+  }
+
+  private buildLevelsModalHtml(): string {
+    const t = this.t;
+    const save = this.storage.getSave();
+    const allIds = this.allLevels.map((l) => l.id);
+    const totalStars = this.storage.getTotalStars(allIds);
+    const maxStars = allIds.length * 3;
+
+    if (this.levelsModalView === 'chapters') {
+      const chapterCardsHtml = CHAPTERS.map((chap) => {
+        const chapLevels = this.allLevels
+          .filter((l) => l.chapterId === chap.id)
+          .sort((a, b) => a.orderInChapter - b.orderInChapter);
+        if (chapLevels.length === 0) return '';
+
+        const chapStars = this.storage.getTotalStars(chapLevels.map((l) => l.id));
+        const chapMax = chapLevels.length * 3;
+        const chapUnlocked = chapLevels.some((l) => this.storage.isLevelUnlocked(l.id));
+        const chapCompletedCount = chapLevels.filter(
+          (l) => this.storage.getBestStars(l.id) > 0,
+        ).length;
+        const isCurrentChap = this.currentLevel.chapterId === chap.id;
+
+        return `
+          <button type="button" class="chapter-box-card glossy-3d biome-${chap.biome} ${isCurrentChap ? 'is-current-chap' : ''} ${!chapUnlocked ? 'is-grayed' : ''}" data-action="pick-chapter" data-chapter-id="${chap.id}">
+            <span class="chapter-box-left">
+              <span class="chapter-num-badge">${chap.id}</span>
+              <span class="chapter-box-text">
+                <span class="chapter-box-title">${escapeHtml(chap.title[this.locale])}</span>
+                <span class="chapter-box-sub">${chapCompletedCount}/${chapLevels.length} &bull; ${escapeHtml(chap.subtitle[this.locale])}</span>
+              </span>
+            </span>
+            <span class="chapter-box-right">
+              <span class="chapter-box-stars">
+                ${renderStarSvg(chapStars > 0, 'save-star-svg')}
+                <span>${chapStars}/${chapMax}</span>
+              </span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 6 15 12 9 18"/>
+              </svg>
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="modal-backdrop" data-action="close-modal-backdrop">
+          <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.chaptersLabel)}">
+            <div class="modal-header">
+              <div class="modal-title-group">
+                <h2 class="modal-title">${escapeHtml(t.chaptersLabel)}</h2>
+                <span class="star-total-pill">
+                  ${renderStarSvg(true, 'header-pill-star')}
+                  <span>${totalStars}/${maxStars}</span>
+                </span>
+              </div>
+              <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+            </div>
+            <div class="modal-body">
+              <div class="chapters-overview-stack">
+                ${chapterCardsHtml}
+              </div>
+              <div class="unlock-all-row">
+                <span>${escapeHtml(t.unlockAllLabel)}</span>
+                <button type="button" class="toggle-switch ${save.unlockAll ? 'is-on' : ''}" data-action="toggle-unlock-all" role="switch" aria-checked="${save.unlockAll}">
+                  <span class="toggle-knob"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Single Chapter Levels View (Cut the Rope Box Levels Screen)
+    const activeChap =
+      CHAPTERS.find((c) => c.id === this.viewingChapterId) ??
+      CHAPTERS.find((c) => c.id === this.currentLevel.chapterId) ??
+      CHAPTERS[0];
+    const chapLevels = this.allLevels
+      .filter((l) => l.chapterId === activeChap.id)
+      .sort((a, b) => a.orderInChapter - b.orderInChapter);
+    const chapStars = this.storage.getTotalStars(chapLevels.map((l) => l.id));
+    const chapMax = chapLevels.length * 3;
+
+    const nodesHtml = chapLevels
+      .map((lvl) => {
+        const unlocked = this.storage.isLevelUnlocked(lvl.id);
+        const stars = this.storage.getBestStars(lvl.id);
+        const completed = stars > 0;
+        const isCurrent = this.currentLevel.id === lvl.id;
+
+        const tileStateClass = !unlocked
+          ? 'is-locked'
+          : completed
+            ? 'is-completed'
+            : 'is-unfinished';
+
+        const bottomIndicatorHtml = unlocked
+          ? `<div class="ctr-level-stars">
+              ${[1, 2, 3].map((n) => renderStarSvg(n <= stars, 'ctr-tile-star')).join('')}
+             </div>`
+          : `<div class="ctr-level-lock" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+              </svg>
+             </div>`;
+
+        return `
+          <button type="button" class="ctr-level-tile glossy-3d ${tileStateClass} ${isCurrent ? 'is-current' : ''}" data-action="select-level" data-level-id="${escapeHtml(lvl.id)}" ${!unlocked ? `disabled title="${escapeHtml(t.lockedIsland)}"` : ''}>
+            <span class="ctr-level-num">${lvl.orderInChapter}</span>
+            ${bottomIndicatorHtml}
+          </button>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(activeChap.title[this.locale])}">
+          <div class="modal-header">
+            <button type="button" class="chapters-back-btn glossy-3d" data-action="show-all-chapters">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+              <span>${escapeHtml(t.chaptersLabel)}</span>
+            </button>
+
+            <div class="modal-header-right">
+              <span class="star-total-pill">
+                ${renderStarSvg(true, 'header-pill-star')}
+                <span>${chapStars}/${chapMax}</span>
+              </span>
+              <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+            </div>
+          </div>
+
+          <div class="modal-body">
+            <div class="active-chapter-banner">
+              <span class="active-chapter-kicker">${escapeHtml(t.chapterPrefix)} ${activeChap.id}</span>
+              <h3 class="active-chapter-heading">${escapeHtml(activeChap.title[this.locale])}</h3>
+            </div>
+
+            <div class="ctr-level-grid">
+              ${nodesHtml}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private buildWardrobeModalShellHtml(isNewGame = false): string {
+    const t = this.t;
+    const modeAttr = isNewGame ? 'new-game' : 'wardrobe';
+    const profile = this.getActiveCustomizerProfile();
+    const titleText = isNewGame
+      ? t.welcomeTitle
+      : this.formatHeroModalTitle(profile.explorerName);
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal-backdrop">
+        <div class="modal-sheet is-customizer-sheet" data-customizer-mode="${modeAttr}" role="dialog" aria-modal="true" aria-label="${escapeHtml(titleText)}">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <h2 class="modal-title" data-customizer-title>${escapeHtml(titleText)}</h2>
+            </div>
+            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="turntable-stage-card">
+              <div class="turntable-canvas-host"></div>
+            </div>
+
+            <div class="customizer-controls-host" data-customizer-controls-host></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderCustomizerControls(): void {
+    const host = this.modalRootEl.querySelector<HTMLElement>('[data-customizer-controls-host]');
+    if (!host) return;
+
+    const t = this.t;
+    const isNewGame = this.openModal === 'new-game';
+    const profile = this.getActiveCustomizerProfile();
+    const app = profile.appearance;
+    const speciesList: readonly AnimalSpecies[] = ['fox', 'cat', 'capybara'];
+    const furPalettes = FUR_PALETTES[app.species];
+
+    const speciesHtml = speciesList
+      .map((sp) => {
+        const isActive = app.species === sp;
+        return `
+          <button type="button" class="species-pill-btn glossy-3d ${isActive ? 'is-active' : ''}" data-action="pick-species" data-species="${sp}">
+            ${renderSpeciesIconSvg(sp, 18)}
+            <span>${escapeHtml(t.species[sp])}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    const furSwatchesHtml = furPalettes
+      .map((pal) => {
+        const isActive = app.furPaletteId === pal.id;
+        return `
+          <button type="button" class="color-swatch ${isActive ? 'is-active' : ''}" data-action="pick-fur" data-fur-id="${escapeHtml(pal.id)}" style="background: linear-gradient(135deg, ${escapeHtml(pal.main)} 52%, ${escapeHtml(pal.accent)} 52%)" title="${escapeHtml(pal.label[this.locale])}" aria-label="${escapeHtml(pal.label[this.locale])}"></button>
+        `;
+      })
+      .join('');
+
+    const headbandSwatchesHtml = HEADBAND_COLORS.map((hb) => {
+      const isActive = app.headbandColor === hb.color;
+      if (hb.color === 'none') {
+        return `
+          <button type="button" class="color-swatch is-none ${isActive ? 'is-active' : ''}" data-action="pick-headband" data-color="none" title="${escapeHtml(hb.label[this.locale])}" aria-label="${escapeHtml(hb.label[this.locale])}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"/>
+              <line x1="6.5" y1="17.5" x2="17.5" y2="6.5"/>
+            </svg>
+          </button>
+        `;
+      }
+      return `
+        <button type="button" class="color-swatch ${isActive ? 'is-active' : ''}" data-action="pick-headband" data-color="${escapeHtml(hb.color)}" style="background: ${escapeHtml(hb.color)}" title="${escapeHtml(hb.label[this.locale])}" aria-label="${escapeHtml(hb.label[this.locale])}"></button>
+      `;
+    }).join('');
+
+    const vestSwatchesHtml = VEST_COLORS.map((vs) => {
+      const isActive = app.vestColor === vs.color;
+      return `
+        <button type="button" class="color-swatch ${isActive ? 'is-active' : ''}" data-action="pick-vest" data-color="${escapeHtml(vs.color)}" style="background: ${escapeHtml(vs.color)}" title="${escapeHtml(vs.label[this.locale])}" aria-label="${escapeHtml(vs.label[this.locale])}"></button>
+      `;
+    }).join('');
+
+    const hasValidNewName = profile.explorerName.trim().length > 0;
+    const ctaHtml = isNewGame
+      ? `
+        <button type="button" class="customizer-done-btn is-begin-adventure glossy-3d" data-action="confirm-new-game" data-confirm-new-game ${hasValidNewName ? '' : 'disabled'}>
+          <span>${escapeHtml(t.beginLevel1)}</span>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M6.5 4.2C6.5 3.3 7.5 2.7 8.3 3.2L19.6 10.7C20.3 11.2 20.3 12.2 19.6 12.7L8.3 20.2C7.5 20.7 6.5 20.1 6.5 19.2V4.2Z"/>
+          </svg>
+        </button>
+      `
+      : `
+        <button type="button" class="customizer-done-btn glossy-3d" data-action="close-modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <span>${escapeHtml(t.done)}</span>
+        </button>
+      `;
+
+    host.innerHTML = `
+      <div class="customizer-card">
+        <div class="customizer-field-row">
+          <label class="customizer-label" for="explorer-name-input">${escapeHtml(t.nameLabel)}</label>
+          <input id="explorer-name-input" type="text" class="customizer-name-input" data-customizer-name-input value="${escapeHtml(profile.explorerName)}" placeholder="${escapeHtml(t.namePlaceholder)}" maxlength="18" autocomplete="off" />
+        </div>
+
+        <div class="customizer-field-row">
+          <span class="customizer-label">${escapeHtml(t.animalLabel)}</span>
+          <div class="species-pills-row">${speciesHtml}</div>
+        </div>
+
+        <div class="customizer-field-row">
+          <span class="customizer-label">${escapeHtml(t.furLabel)}</span>
+          <div class="swatch-list">${furSwatchesHtml}</div>
+        </div>
+
+        <div class="customizer-field-row">
+          <span class="customizer-label">${escapeHtml(t.headbandLabel)}</span>
+          <div class="swatch-list">${headbandSwatchesHtml}</div>
+        </div>
+
+        <div class="customizer-field-row">
+          <span class="customizer-label">${escapeHtml(t.vestLabel)}</span>
+          <div class="swatch-list">${vestSwatchesHtml}</div>
+        </div>
+      </div>
+
+      ${ctaHtml}
+    `;
+  }
+
+  // =========================================================
+  // EVENT HANDLERS
+  // =========================================================
+  private handleHudClick = (e: MouseEvent): void => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'open-menu') {
+      this.sound.playMenuClick();
+      this.openModal = 'menu';
+      this.renderModal();
+    } else if (action === 'open-wardrobe') {
+      this.sound.playMenuClick();
+      this.openModal = 'wardrobe';
+      this.renderModal();
+    } else if (action === 'open-levels') {
+      this.sound.playMenuClick();
+      this.openLevelsForCurrentChapter();
+    } else if (action === 'reset-recenter') {
+      this.sound.playMenuClick();
+      this.resetPlayback(true);
+    }
+  };
+
+  private handleStageOverlayClick = (e: MouseEvent): void => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'dismiss-tutorial') {
+      this.sound.playMenuClick();
+      this.tutorialDismissed = true;
+      this.renderGameplayZones();
+    } else if (action === 'title-new-game') {
+      this.sound.playMenuClick();
+      const nextDefault = this.storage.getNextDefaultProfileDraft();
+      this.newGameDraft = {
+        explorerName: '',
+        appearance: nextDefault.appearance,
+      };
+      this.openModal = 'new-game';
+      this.renderModal();
+      const nameInput = this.modalRootEl.querySelector<HTMLInputElement>(
+        '[data-customizer-name-input]',
+      );
+      nameInput?.focus();
+    } else if (action === 'title-continue') {
+      const saves = this.storage.getSavedGames();
+      if (saves.length >= 1) {
+        this.sound.playMenuClick();
+        this.openModal = 'saves';
+        this.renderModal();
+      }
+    } else if (action === 'title-options') {
+      this.sound.playMenuClick();
+      this.openModal = 'options';
+      this.renderModal();
+    } else if (action === 'victory-replay') {
+      this.sound.playMenuClick();
+      this.levelStartedAtMs = Date.now();
+      this.resetPlayback(false);
+    } else if (action === 'victory-menu') {
+      this.sound.playMenuClick();
+      this.showVictoryToast = false;
+      this.renderGameplayZones();
+      this.openLevelsForCurrentChapter();
+    } else if (action === 'victory-next') {
+      const next = this.getNextStoryLevel();
+      if (next) {
+        this.sound.playLevelEnter();
+        this.loadLevel(next);
+      } else {
+        this.sound.playMenuClick();
+        this.showVictoryToast = false;
+        this.renderGameplayZones();
+        this.openLevelsForCurrentChapter();
+      }
+    }
+  };
+
+  private handleDockClick = (e: MouseEvent): void => {
+    const target = e.target as HTMLElement;
+
+    const actionBtn = target.closest<HTMLElement>('[data-action]');
+    if (actionBtn) {
+      const action = actionBtn.dataset.action;
+      if (action === 'play-pause') {
+        this.togglePlayPause();
+      } else if (action === 'cycle-speed') {
+        this.sound.playMenuClick();
+        this.cycleSpeed();
+      } else if (action === 'reset-run') {
+        this.sound.playMenuClick();
+        this.resetPlayback(false);
+      } else if (action === 'clear-all') {
+        this.clearAllSlots();
+      } else if (action === 'remove-slot') {
+        const track = actionBtn.dataset.track as TrackId;
+        const idx = Number(actionBtn.dataset.slotIndex);
+        this.clearSlot(track, idx);
+      }
+      return;
+    }
+
+    const paletteBtn = target.closest<HTMLElement>('[data-palette-action]');
+    if (paletteBtn) {
+      const action = paletteBtn.dataset.paletteAction as ActionKind;
+      this.insertAction(action);
+      return;
+    }
+
+    const signalBtn = target.closest<HTMLElement>('[data-signal]');
+    if (signalBtn) {
+      const signal = signalBtn.dataset.signal as SignalColor;
+      this.toggleSignalOnSelection(signal);
+    }
+  };
+
+  private handleDockPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-action="remove-slot"]')) return;
+    const slotEl = target.closest<HTMLElement>('.prog-slot[data-track][data-slot-index]');
+    if (!slotEl) return;
+
+    const track = slotEl.dataset.track as TrackId;
+    const index = Number(slotEl.dataset.slotIndex);
+    this.dragState = {
+      src: { track, index },
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      ghostEl: null,
+      target: null,
+    };
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    const drag = this.dragState;
+    if (!drag) return;
+
+    const srcInstr = this.getTrackArray(drag.src.track)[drag.src.index];
+    if (!srcInstr) return;
+
+    const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+    if (!drag.active && dist > 8) {
+      drag.active = true;
+      const srcEl = this.dockWrapEl.querySelector<HTMLElement>(
+        `.prog-slot[data-track="${drag.src.track}"][data-slot-index="${drag.src.index}"]`,
+      );
+      srcEl?.classList.add('is-dragging-source');
+
+      const ghost = document.createElement('div');
+      ghost.className = `drag-ghost glossy-3d tile-${srcInstr.action}`;
+      ghost.innerHTML = renderActionSvg(srcInstr.action, 22);
+      document.body.appendChild(ghost);
+      drag.ghostEl = ghost;
+    }
+
+    if (!drag.active) return;
+
+    if (drag.ghostEl) {
+      drag.ghostEl.style.left = `${e.clientX}px`;
+      drag.ghostEl.style.top = `${e.clientY}px`;
+    }
+
+    this.dockWrapEl
+      .querySelectorAll('.prog-slot.is-drag-target')
+      .forEach((el) => el.classList.remove('is-drag-target'));
+
+    const elem = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const hoverSlot = elem?.closest<HTMLElement>('.prog-slot[data-track][data-slot-index]');
+    if (hoverSlot) {
+      const tTrack = hoverSlot.dataset.track as TrackId;
+      const tIndex = Number(hoverSlot.dataset.slotIndex);
+      drag.target = { track: tTrack, index: tIndex };
+      if (tTrack !== drag.src.track || tIndex !== drag.src.index) {
+        hoverSlot.classList.add('is-drag-target');
+      }
+    } else {
+      drag.target = null;
+    }
+  };
+
+  private handlePointerUp = (): void => {
+    const drag = this.dragState;
+    if (!drag) return;
+    this.dragState = null;
+
+    this.cleanupDragGhost();
+    this.dockWrapEl
+      .querySelectorAll('.prog-slot.is-dragging-source, .prog-slot.is-drag-target')
+      .forEach((el) => el.classList.remove('is-dragging-source', 'is-drag-target'));
+
+    if (drag.active && drag.target) {
+      const { src, target } = drag;
+      if (src.track !== target.track || src.index !== target.index) {
+        const srcArr = this.getTrackArray(src.track);
+        const tgtArr = this.getTrackArray(target.track);
+        const srcItem = srcArr[src.index];
+        const tgtItem = tgtArr[target.index];
+        if (!this.isNestedTotemAllowed()) {
+          const srcIsTotem = srcItem?.action === 'call1' || srcItem?.action === 'call2';
+          const tgtIsTotem = tgtItem?.action === 'call1' || tgtItem?.action === 'call2';
+          if ((target.track !== 'main' && srcIsTotem) || (src.track !== 'main' && tgtIsTotem)) {
+            this.renderDock();
+            return;
+          }
+        }
+        srcArr[src.index] = tgtItem;
+        tgtArr[target.index] = srcItem;
+        this.selectedSlot = { track: target.track, index: target.index };
+        this.pendingSignal = null;
+        this.sound.playSlotSelect();
+        this.onProgramEdited();
+        return;
+      }
+    }
+
+    // Simple tap on slot:
+    // - Always SELECTS the slot (never auto-deletes!)
+    // - Tapping a command in the palette overrides the selected slot
+    // - If a rune filter was pending, apply/toggle it on the tapped occupied slot
+    const { track, index } = drag.src;
+    const existing = this.getTrackArray(track)[index];
+    this.selectedSlot = { track, index };
+    if (existing && this.pendingSignal !== null) {
+      const nextSignal = this.pendingSignal;
+      this.pendingSignal = null;
+      this.getTrackArray(track)[index] =
+        existing.condition === nextSignal
+          ? { action: existing.action }
+          : { action: existing.action, condition: nextSignal };
+      this.sound.playRuneToggle();
+      this.onProgramEdited();
+      return;
+    }
+
+    this.sound.playSlotSelect();
+    this.renderDock();
+  };
+
+  private handlePointerCancel = (): void => {
+    if (!this.dragState) return;
+    this.dragState = null;
+    this.cleanupDragGhost();
+    this.dockWrapEl
+      .querySelectorAll('.prog-slot.is-dragging-source, .prog-slot.is-drag-target')
+      .forEach((el) => el.classList.remove('is-dragging-source', 'is-drag-target'));
+  };
+
+  private cleanupDragGhost(): void {
+    const ghosts = document.querySelectorAll('.drag-ghost');
+    ghosts.forEach((g) => g.remove());
+  }
+
+  private handleDockKeyDown = (e: KeyboardEvent): void => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const slotEl = (e.target as HTMLElement).closest<HTMLElement>(
+      '.prog-slot[data-track][data-slot-index]',
+    );
+    if (!slotEl) return;
+    e.preventDefault();
+    const track = slotEl.dataset.track as TrackId;
+    const index = Number(slotEl.dataset.slotIndex);
+    const existing = this.getTrackArray(track)[index];
+    this.selectedSlot = { track, index };
+    if (existing && this.pendingSignal !== null) {
+      const nextSignal = this.pendingSignal;
+      this.pendingSignal = null;
+      this.getTrackArray(track)[index] = { action: existing.action, condition: nextSignal };
+      this.sound.playRuneToggle();
+      this.onProgramEdited();
+      return;
+    }
+    this.sound.playSlotSelect();
+    this.renderDock();
+  };
+
+  private handleModalClick = (e: MouseEvent): void => {
+    const target = e.target as HTMLElement;
+    if (target.dataset.action === 'close-modal-backdrop') {
+      this.sound.playMenuClick();
+      this.openModal = 'none';
+      this.syncMusicContext();
+      this.renderModal();
+      return;
+    }
+
+    if (target.closest('[data-customizer-name-input]')) return;
+
+    const btn = target.closest<HTMLElement>('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'close-modal') {
+      this.sound.playMenuClick();
+      this.newGameDraft = null;
+      this.openModal = 'none';
+      this.syncMusicContext();
+      this.renderModal();
+    } else if (action === 'confirm-new-game') {
+      const trimmedName = this.newGameDraft?.explorerName.trim() ?? '';
+      if (trimmedName.length === 0) {
+        const nameInput = this.modalRootEl.querySelector<HTMLInputElement>(
+          '[data-customizer-name-input]',
+        );
+        nameInput?.focus();
+        return;
+      }
+      const draft = {
+        explorerName: trimmedName,
+        appearance:
+          this.newGameDraft?.appearance ?? this.storage.getNextDefaultProfileDraft().appearance,
+      };
+      this.newGameDraft = null;
+      const save = this.storage.createNewGame(draft);
+      this.sound.playLevelEnter();
+      this.runScreenTransition(() => {
+        this.renderer.setPlayerAppearance(save.appearance);
+        this.openModal = 'none';
+        this.showStartScreen = false;
+        this.loadLevel(this.allLevels[0]);
+      });
+    } else if (action === 'open-levels') {
+      this.sound.playMenuClick();
+      this.openLevelsForCurrentChapter();
+    } else if (action === 'show-all-chapters') {
+      this.sound.playMenuClick();
+      this.levelsModalView = 'chapters';
+      this.renderModal();
+    } else if (action === 'pick-chapter') {
+      const chapId = Number(btn.dataset.chapterId);
+      if (Number.isFinite(chapId) && chapId > 0) {
+        this.sound.playMenuClick();
+        this.viewingChapterId = chapId;
+        this.levelsModalView = 'chapter';
+        this.renderModal();
+      }
+    } else if (action === 'open-wardrobe') {
+      this.sound.playMenuClick();
+      this.openModal = 'wardrobe';
+      this.renderModal();
+    } else if (action === 'open-saves') {
+      this.sound.playMenuClick();
+      this.openModal = 'saves';
+      this.syncMusicContext();
+      this.renderModal();
+    } else if (action === 'open-options') {
+      this.sound.playMenuClick();
+      this.openModal = 'options';
+      this.renderModal();
+    } else if (action === 'pick-save') {
+      const saveId = btn.dataset.saveId;
+      if (saveId && this.storage.selectSave(saveId)) {
+        const save = this.storage.getSave();
+        const targetLevel = this.resolveInitialLevel();
+        const fromStart = this.showStartScreen;
+        this.sound.playLevelEnter();
+        if (fromStart) {
+          this.runScreenTransition(() => {
+            this.renderer.setPlayerAppearance(save.appearance);
+            this.openModal = 'none';
+            this.showStartScreen = false;
+            this.loadLevel(targetLevel);
+          });
+        } else {
+          this.renderer.setPlayerAppearance(save.appearance);
+          this.openModal = 'none';
+          this.showStartScreen = false;
+          this.loadLevel(targetLevel);
+        }
+      }
+    } else if (action === 'delete-save') {
+      const saveId = btn.dataset.saveId;
+      if (!saveId) return;
+      const wasActive = this.storage.getActiveSaveId() === saveId;
+      this.storage.deleteSave(saveId);
+      this.sound.playDeleteSwoosh(false);
+      if (this.storage.getSavedGames().length === 0) {
+        this.stopPlayback();
+        if (!this.showStartScreen) {
+          this.runScreenTransition(() => {
+            this.openModal = 'none';
+            this.showStartScreen = true;
+            this.renderAll();
+          });
+        } else {
+          this.openModal = 'none';
+          this.showStartScreen = true;
+          this.renderAll();
+        }
+      } else if (!this.showStartScreen && wasActive) {
+        const save = this.storage.getSave();
+        this.renderer.setPlayerAppearance(save.appearance);
+        this.loadLevel(this.resolveInitialLevel());
+      } else {
+        this.renderModal();
+      }
+    } else if (action === 'toggle-lang') {
+      this.sound.playMenuClick();
+      this.toggleLanguage();
+    } else if (action === 'toggle-camera') {
+      this.sound.playMenuClick();
+      this.toggleCamera();
+    } else if (action === 'toggle-sfx') {
+      const next = !this.storage.getSave().sfxEnabled;
+      this.storage.setSfxEnabled(next);
+      this.sound.setSfxEnabled(next);
+      if (next) {
+        this.sound.playMenuClick();
+      }
+      this.renderModal();
+    } else if (action === 'toggle-music') {
+      const next = !this.storage.getSave().musicEnabled;
+      this.storage.setMusicEnabled(next);
+      this.sound.setMusicEnabled(next);
+      this.sound.playMenuClick();
+      this.renderModal();
+    } else if (action === 'select-level') {
+      const levelId = btn.dataset.levelId;
+      const lvl = this.allLevels.find((l) => l.id === levelId);
+      if (lvl && this.storage.isLevelUnlocked(lvl.id)) {
+        this.showStartScreen = false;
+        this.sound.playLevelEnter();
+        this.openModal = 'none';
+        this.syncMusicContext();
+        this.loadLevel(lvl);
+        this.renderModal();
+      }
+    } else if (action === 'go-start-screen') {
+      this.sound.playMenuClick();
+      this.stopPlayback();
+      this.runScreenTransition(() => {
+        this.openModal = 'none';
+        this.showStartScreen = true;
+        this.syncMusicContext();
+        this.renderAll();
+      });
+    } else if (action === 'pick-species') {
+      const species = btn.dataset.species as AnimalSpecies;
+      const current = this.getActiveCustomizerProfile().appearance;
+      const palettes = FUR_PALETTES[species];
+      const furPaletteId = palettes.some((p) => p.id === current.furPaletteId)
+        ? current.furPaletteId
+        : palettes[0].id;
+      this.sound.playAnimalVoice(species);
+      this.applyAppearance({ ...current, species, furPaletteId });
+    } else if (action === 'pick-fur') {
+      const furPaletteId = btn.dataset.furId;
+      if (!furPaletteId) return;
+      const current = this.getActiveCustomizerProfile().appearance;
+      this.sound.playMenuClick();
+      this.applyAppearance({ ...current, furPaletteId });
+    } else if (action === 'pick-headband') {
+      const headbandColor = btn.dataset.color;
+      if (!headbandColor) return;
+      const current = this.getActiveCustomizerProfile().appearance;
+      this.sound.playMenuClick();
+      this.applyAppearance({ ...current, headbandColor });
+    } else if (action === 'pick-vest') {
+      const vestColor = btn.dataset.color;
+      if (!vestColor) return;
+      const current = this.getActiveCustomizerProfile().appearance;
+      this.sound.playMenuClick();
+      this.applyAppearance({ ...current, vestColor });
+    } else if (action === 'toggle-unlock-all') {
+      this.sound.playMenuClick();
+      const next = !this.storage.getSave().unlockAll;
+      this.storage.setUnlockAll(next);
+      this.renderModal();
+    }
+  };
+
+  private handleModalInput = (e: Event): void => {
+    const input = (e.target as HTMLElement).closest<HTMLInputElement>(
+      '[data-customizer-name-input]',
+    );
+    if (!input) return;
+    if (this.openModal === 'new-game' && this.newGameDraft) {
+      this.newGameDraft.explorerName = input.value;
+      const beginBtn = this.modalRootEl.querySelector<HTMLButtonElement>(
+        '[data-confirm-new-game]',
+      );
+      if (beginBtn) {
+        beginBtn.disabled = input.value.trim().length === 0;
+      }
+      return;
+    }
+    this.storage.setExplorerName(input.value);
+    const titleEl = this.modalRootEl.querySelector<HTMLElement>('[data-customizer-title]');
+    if (titleEl) {
+      titleEl.textContent = this.formatHeroModalTitle(this.storage.getSave().explorerName);
+    }
+  };
+
+  private handleWindowKeyDown = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return;
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (activeEl?.matches?.('[data-customizer-name-input]')) {
+      activeEl.blur();
+      return;
+    }
+    e.preventDefault();
+    this.sound.playMenuClick();
+    if (this.openModal !== 'none') {
+      this.openModal = 'none';
+      this.syncMusicContext();
+      this.renderModal();
+    } else if (!this.showStartScreen) {
+      this.stopPlayback();
+      this.openModal = 'menu';
+      this.syncMusicContext();
+      this.renderGameplayZones();
+      this.renderModal();
+    } else {
+      this.openModal = 'options';
+      this.renderModal();
+    }
+  };
+
+  private handleModalKeyDown = (e: KeyboardEvent): void => {
+    const input = (e.target as HTMLElement).closest<HTMLInputElement>(
+      '[data-customizer-name-input]',
+    );
+    if (input && e.key === 'Enter') {
+      e.preventDefault();
+      if (this.openModal === 'new-game' && input.value.trim().length > 0) {
+        const beginBtn = this.modalRootEl.querySelector<HTMLButtonElement>(
+          '[data-confirm-new-game]',
+        );
+        beginBtn?.click();
+        return;
+      }
+      input.blur();
+    }
+  };
+}
