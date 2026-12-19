@@ -686,8 +686,9 @@ export class DioramaRenderer implements IDioramaRenderer {
           continue;
         }
 
+        let bridgeVisual: BridgeTileVisual | null = null;
         if (tile.bridgeChannel !== undefined) {
-          this.buildBridgeTile(tile.bridgeChannel, wx, wz);
+          bridgeVisual = this.buildBridgeTile(tile.bridgeChannel, wx, wz);
         } else if (tile.kind === 'crumble') {
           this.buildCrumbleTile(x, y, wx, wz, paverGeo);
         } else {
@@ -748,7 +749,7 @@ export class DioramaRenderer implements IDioramaRenderer {
 
         // Overlays: signals, switches, portals
         if (tile.signal !== undefined || initialSnapshot.tileStates[y]?.[x]?.signal !== undefined) {
-          this.buildSignalRune(x, y, wx, wz, Boolean(tile.autoFlipSignal));
+          this.buildSignalRune(x, y, wx, wz, Boolean(tile.autoFlipSignal), bridgeVisual?.group);
         }
 
         if (tile.switchChannel !== undefined) {
@@ -858,7 +859,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       const open = snapshot.bridgeOpen[bridge.channel];
       const changed = open !== bridge.isOpen;
       bridge.isOpen = open;
-      bridge.targetY = open ? -0.04 : -0.26;
+      bridge.targetY = open ? -0.04 : -0.34;
       bridge.targetOpacity = open ? 1.0 : 0.45;
       if (durationMs <= 0) {
         bridge.delayRemaining = 0;
@@ -1346,10 +1347,17 @@ export class DioramaRenderer implements IDioramaRenderer {
     y: number,
     wx: number,
     wz: number,
-    autoFlip: boolean
+    autoFlip: boolean,
+    parentBridgeGroup?: THREE.Group
   ): void {
     const holder = new THREE.Group();
-    holder.position.set(wx, 0.012, wz);
+    if (parentBridgeGroup) {
+      // Ride directly on top of the drawbridge so sunken rune tiles stay hidden underwater
+      // and emerge smoothly out of the sea together with the bridge!
+      holder.position.set(0, 0.048, 0);
+    } else {
+      holder.position.set(wx, 0.012, wz);
+    }
 
     // Slim golden outer frame ONLY for shifting memory runes (no dark border on normal runes!)
     if (autoFlip) {
@@ -1398,7 +1406,11 @@ export class DioramaRenderer implements IDioramaRenderer {
     holder.add(coralGroup);
     holder.add(skyGroup);
 
-    this.worldGroup.add(holder);
+    if (parentBridgeGroup) {
+      parentBridgeGroup.add(holder);
+    } else {
+      this.worldGroup.add(holder);
+    }
     this.signalTiles.push({
       x,
       y,
@@ -1658,7 +1670,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     });
   }
 
-  private buildBridgeTile(channel: 1 | 2, wx: number, wz: number): void {
+  private buildBridgeTile(channel: 1 | 2, wx: number, wz: number): BridgeTileVisual {
     const group = new THREE.Group();
     group.position.set(wx, -0.04, wz);
 
@@ -1714,6 +1726,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     };
     this.bridgeTiles.push(bridgeVisual);
     this.bridgeDeckHolders.push({ bridge: bridgeVisual, fallbackPlanks });
+    return bridgeVisual;
   }
 
   private buildBouncePad(x: number, y: number, wx: number, wz: number): void {
