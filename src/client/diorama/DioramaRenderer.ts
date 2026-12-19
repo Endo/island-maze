@@ -397,14 +397,24 @@ export class DioramaRenderer implements IDioramaRenderer {
   private levelMaterials: THREE.Material[] = [];
 
   constructor(private container: HTMLElement) {
+    const isMobileGpu =
+      (typeof window !== 'undefined' && window.innerWidth <= 768) ||
+      (typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches);
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobileGpu,
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.5 : 2)
+    );
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isMobileGpu
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -437,7 +447,8 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.sunLight = new THREE.DirectionalLight(palette.sunColor, 1.88);
     this.sunLight.position.set(7.5, 13.5, 8.5);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = isMobileGpu ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 38;
     const shadowBound = 10;
@@ -495,7 +506,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     });
 
     // Single-quad flowing ocean surface (1 draw call, 2 triangles, mobile-optimized!)
-    const waterGeo = new THREE.PlaneGeometry(140, 140, 1, 1);
+    const waterGeo = new THREE.PlaneGeometry(84, 84, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     this.waterMesh.position.y = -0.18;
@@ -3601,7 +3612,9 @@ export class DioramaRenderer implements IDioramaRenderer {
   ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
-        uTime: { value: 0 },
+        uScrollA: { value: new THREE.Vector2(0, 0) },
+        uScrollB: { value: new THREE.Vector2(0, 0) },
+        uPhases: { value: new THREE.Vector2(0, 0) },
         uWaterTex: { value: waterTex },
         uDeepColor: { value: new THREE.Color(palette.waterDeep) },
         uMidColor: { value: new THREE.Color(palette.waterMid) },
@@ -3620,8 +3633,10 @@ export class DioramaRenderer implements IDioramaRenderer {
         }
       `,
       fragmentShader: /* glsl */ `
-        precision mediump float;
-        uniform float uTime;
+        precision highp float;
+        uniform vec2 uScrollA;
+        uniform vec2 uScrollB;
+        uniform vec2 uPhases;
         uniform sampler2D uWaterTex;
         uniform vec3 uDeepColor;
         uniform vec3 uMidColor;
@@ -3631,24 +3646,23 @@ export class DioramaRenderer implements IDioramaRenderer {
 
         void main() {
           vec2 wp = vWorldPos.xz;
-          float t = uTime;
 
           // Prevailing ocean wave direction (rolling steadily from NW -> SE across the diorama)
           vec2 flow = vec2(0.74, 0.67);
           vec2 perp = vec2(-0.67, 0.74);
 
-          // Just 2 fast texture samples for subtle water texture & gentle wave break-up
-          vec3 sA = texture2D(uWaterTex, wp * 0.165 - flow * (t * 0.036)).rgb;
-          vec3 sB = texture2D(uWaterTex, wp * 0.240 - flow * (t * 0.024) + perp * (t * 0.011) + vec2(0.37, 0.61)).rgb;
+          // 2 fast texture lookups with CPU-wrapped high-precision scroll offsets (zero mobile fp16 stutter!)
+          vec3 sA = texture2D(uWaterTex, wp * 0.165 - uScrollA).rgb;
+          vec3 sB = texture2D(uWaterTex, wp * 0.240 - uScrollB + vec2(0.37, 0.61)).rgb;
 
           // Gentle organic curve so small waves bend naturally
           float curve = (sA.g - 0.5) * 1.15 + (sB.b - 0.5) * 0.45;
           float along = dot(wp, flow) + curve;
           float across = dot(wp, perp);
 
-          // Smaller, calmer rolling sea ripples (not big blobs)
-          float w1 = sin(along * 2.35 - t * 1.55);
-          float w2 = sin(along * 1.65 + across * 0.28 - t * 1.12 + 2.1);
+          // Smooth, calm rolling sea ripples using CPU-wrapped [0..2PI) phases
+          float w1 = sin(along * 2.35 - uPhases.x);
+          float w2 = sin(along * 1.65 + across * 0.28 - uPhases.y + 2.1);
           float waveBlend = w1 * 0.60 + w2 * 0.40;
 
           // Calm, matte depth variation between troughs and sunlit ripples
@@ -3947,7 +3961,21 @@ export class DioramaRenderer implements IDioramaRenderer {
     const foamScaleXZ = 1 + (foamPulse - 0.5) * 0.008;
     this.foamGroup.scale.set(foamScaleXZ, 1, foamScaleXZ);
 
-    this.waterMat.uniforms.uTime.value = this.clockTime;
+    // Pre-wrap ocean UV scrolls [0..1) and wave phases [0..2PI) in 64-bit JS so mobile GPUs stay silky smooth
+    const ct = this.clockTime;
+    const TWO_PI = Math.PI * 2;
+    (this.waterMat.uniforms.uScrollA.value as THREE.Vector2).set(
+      (0.74 * ct * 0.028) % 1,
+      (0.67 * ct * 0.028) % 1
+    );
+    (this.waterMat.uniforms.uScrollB.value as THREE.Vector2).set(
+      ((0.74 * 0.019 + 0.67 * 0.008) * ct) % 1,
+      ((0.67 * 0.019 - 0.74 * 0.008) * ct) % 1
+    );
+    (this.waterMat.uniforms.uPhases.value as THREE.Vector2).set(
+      (ct * 1.15) % TWO_PI,
+      (ct * 0.84) % TWO_PI
+    );
 
     for (const flora of this.floatingFlora) {
       flora.group.position.y = flora.baseY + Math.sin(this.clockTime * 2.1 + flora.phase) * 0.018;
