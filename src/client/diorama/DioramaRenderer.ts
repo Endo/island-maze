@@ -1748,55 +1748,122 @@ export class DioramaRenderer implements IDioramaRenderer {
   }
 
   private buildBouncePad(x: number, y: number, wx: number, wz: number): void {
-    const baseRingGeo = this.trackGeo(new THREE.CylinderGeometry(0.32, 0.35, 0.04, 16));
-    const goldMat = this.trackMat(
+    // 1. Slim anchored steel-stone base plate with 4 brass bolts (no big orange blob!)
+    const basePlateGeo = this.trackGeo(new THREE.CylinderGeometry(0.28, 0.31, 0.026, 18));
+    const steelBaseMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xffb703,
-        roughness: 0.3,
-        metalness: 0.4,
+        color: 0x7b8594,
+        roughness: 0.55,
+        metalness: 0.35,
       })
     );
-    const baseRing = new THREE.Mesh(baseRingGeo, goldMat);
-    baseRing.position.set(wx, 0.02, wz);
-    baseRing.receiveShadow = true;
-    this.worldGroup.add(baseRing);
+    const basePlate = new THREE.Mesh(basePlateGeo, steelBaseMat);
+    basePlate.position.set(wx, 0.013, wz);
+    basePlate.receiveShadow = true;
+    this.worldGroup.add(basePlate);
 
+    const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 0.016, 8));
+    const brassMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.32, metalness: 0.6 })
+    );
+    for (let b = 0; b < 4; b++) {
+      const ang = (b * Math.PI) / 2 + Math.PI / 4;
+      const bolt = new THREE.Mesh(boltGeo, brassMat);
+      bolt.position.set(wx + Math.cos(ang) * 0.23, 0.028, wz + Math.sin(ang) * 0.23);
+      this.worldGroup.add(bolt);
+    }
+
+    // 2. Animated spring assembly anchored at basePlate top (y = 0.026) so scale.y compresses/stretches the coil!
     const springGroup = new THREE.Group();
-    springGroup.position.set(wx, 0.04, wz);
+    springGroup.position.set(wx, 0.026, wz);
 
-    const coilGeo = this.trackGeo(new THREE.TorusGeometry(0.19, 0.032, 8, 18));
-    coilGeo.rotateX(Math.PI / 2);
-    const coil = new THREE.Mesh(coilGeo, goldMat);
-    coil.position.y = 0.03;
+    // Real 3D helical metallic spring coil (2.75 turns visibly rising under the cushion!)
+    const helixPts: THREE.Vector3[] = [];
+    const turns = 2.75;
+    const segments = 36;
+    const coilRadius = 0.175;
+    const coilHeight = 0.145;
+    for (let i = 0; i <= segments; i++) {
+      const frac = i / segments;
+      const ang = frac * turns * Math.PI * 2;
+      helixPts.push(
+        new THREE.Vector3(
+          Math.cos(ang) * coilRadius,
+          0.012 + frac * coilHeight,
+          Math.sin(ang) * coilRadius
+        )
+      );
+    }
+    const helixCurve = new THREE.CatmullRomCurve3(helixPts);
+    const coilGeo = this.trackGeo(new THREE.TubeGeometry(helixCurve, 36, 0.022, 7, false));
+    const coilMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdce4ee,
+        roughness: 0.26,
+        metalness: 0.72,
+      })
+    );
+    const coil = new THREE.Mesh(coilGeo, coilMat);
+    coil.castShadow = true;
     springGroup.add(coil);
 
-    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.25, 0.23, 0.055, 16));
-    const padMat = this.trackMat(
+    // 3. Bouncy red-coral cushioned bumper pad perched cleanly on top of the coil
+    const rimGeo = this.trackGeo(new THREE.CylinderGeometry(0.285, 0.275, 0.036, 20));
+    const rimMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x38d9a9,
-        emissive: 0x12b886,
-        emissiveIntensity: 0.35,
-        roughness: 0.35,
+        color: 0xf8f9fa,
+        roughness: 0.42,
+        metalness: 0.05,
       })
     );
-    const pad = new THREE.Mesh(padGeo, padMat);
-    pad.position.y = 0.07;
-    pad.castShadow = true;
-    springGroup.add(pad);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.y = 0.165;
+    rim.castShadow = true;
+    rim.receiveShadow = true;
+    springGroup.add(rim);
 
-    const capRingGeo = this.trackGeo(new THREE.RingGeometry(0.09, 0.16, 16));
-    capRingGeo.rotateX(-Math.PI / 2);
-    const capMat = this.trackMat(
+    const cushionGeo = this.trackGeo(new THREE.CylinderGeometry(0.245, 0.265, 0.045, 20));
+    const cushionMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xfff3bf,
-        emissive: 0xffe066,
-        emissiveIntensity: 0.45,
+        color: 0xf94144,
+        emissive: 0xc92a2a,
+        emissiveIntensity: 0.22,
+        roughness: 0.36,
+      })
+    );
+    const cushion = new THREE.Mesh(cushionGeo, cushionMat);
+    cushion.position.y = 0.188;
+    cushion.castShadow = true;
+    cushion.receiveShadow = true;
+    springGroup.add(cushion);
+
+    // Crisp golden-yellow 4-point bounce star emblem on top of the red cushion
+    const starShape = new THREE.Shape();
+    const outerR = 0.155;
+    const innerR = 0.062;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const sx = Math.cos(ang) * r;
+      const sy = Math.sin(ang) * r;
+      if (i === 0) starShape.moveTo(sx, sy);
+      else starShape.lineTo(sx, sy);
+    }
+    starShape.closePath();
+    const starGeo = this.trackGeo(new THREE.ShapeGeometry(starShape));
+    starGeo.rotateX(-Math.PI / 2);
+    const starMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd43b,
+        emissive: 0xffb703,
+        emissiveIntensity: 0.42,
+        roughness: 0.28,
         side: THREE.DoubleSide,
       })
     );
-    const cap = new THREE.Mesh(capRingGeo, capMat);
-    cap.position.y = 0.1;
-    springGroup.add(cap);
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.y = 0.213;
+    springGroup.add(star);
 
     this.worldGroup.add(springGroup);
     this.bounceTiles.push({ x, y, springGroup, bouncePulse: 0 });
@@ -4031,14 +4098,14 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 9. Bounce pad spring oscillation
+    // 9. Bounce pad helical spring squash-and-stretch oscillation
     for (const bTile of this.bounceTiles) {
       if (bTile.bouncePulse > 0.001) {
-        bTile.bouncePulse = Math.max(0, bTile.bouncePulse - dt * 3.5);
-        const springOffset = Math.sin(bTile.bouncePulse * Math.PI * 2.5) * bTile.bouncePulse * 0.12;
-        bTile.springGroup.position.y = 0.04 + Math.max(-0.02, springOffset);
+        bTile.bouncePulse = Math.max(0, bTile.bouncePulse - dt * 3.2);
+        const osc = Math.sin(bTile.bouncePulse * Math.PI * 3.0) * bTile.bouncePulse;
+        bTile.springGroup.scale.set(1 - osc * 0.12, 1 + osc * 0.42, 1 - osc * 0.12);
       } else {
-        bTile.springGroup.position.y = 0.04;
+        bTile.springGroup.scale.set(1, 1, 1);
       }
     }
 
