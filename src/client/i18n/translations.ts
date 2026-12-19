@@ -74,9 +74,9 @@ export interface TranslationBundle {
 }
 
 const en: TranslationBundle = {
-  appTitle: 'Island Maze',
+  appTitle: 'Island Steps',
   startTitleTop: 'ISLAND',
-  startTitleBottom: 'MAZE',
+  startTitleBottom: 'STEPS',
   homeScreen: 'Start Screen',
   characterShort: 'Hero',
   menu: 'Menu',
@@ -152,16 +152,16 @@ const en: TranslationBundle = {
   savedGames: 'Saved Games',
   deleteSave: 'Delete',
   islandLabel: 'Island',
-  welcomeTitle: 'Welcome to Island Maze!',
+  welcomeTitle: 'Welcome to Island Steps!',
   welcomeSubtitle: 'Enter your name and customize your explorer to begin.',
   namePlaceholder: 'Enter your name',
   beginLevel1: 'Begin Level 1',
 };
 
 const es: TranslationBundle = {
-  appTitle: 'Island Maze',
+  appTitle: 'Island Steps',
   startTitleTop: 'ISLAND',
-  startTitleBottom: 'MAZE',
+  startTitleBottom: 'STEPS',
   homeScreen: 'Inicio',
   characterShort: 'Héroe',
   menu: 'Menú',
@@ -237,7 +237,7 @@ const es: TranslationBundle = {
   savedGames: 'Partidas Guardadas',
   deleteSave: 'Borrar',
   islandLabel: 'Isla',
-  welcomeTitle: '¡Bienvenido a Island Maze!',
+  welcomeTitle: '¡Bienvenido a Island Steps!',
   welcomeSubtitle: 'Escribe tu nombre y personaliza a tu explorador para comenzar.',
   namePlaceholder: 'Ingresa tu nombre',
   beginLevel1: 'Comenzar Nivel 1',

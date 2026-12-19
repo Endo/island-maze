@@ -1,6 +1,6 @@
 # Custom Audio Overrides (`public/audio/`)
 
-Dungeon Maze comes with built-in Web Audio sound effects that work out of the box with zero audio files required.
+Island Steps comes with built-in Web Audio sound effects that work out of the box with zero audio files required.
 
 If you want to customize any sound effect or add background music, drop `.mp3` files into this `public/audio/` folder using the exact filenames below. Missing files are automatically skipped and fall back to the built-in synthesizer.
 
