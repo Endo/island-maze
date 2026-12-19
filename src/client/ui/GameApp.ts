@@ -118,11 +118,14 @@ function renderActionSvg(action: ActionKind, size = 22): string {
 function renderSignalShapeSvg(signal: SignalColor, size = 10): string {
   switch (signal) {
     case 'amber':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="4.8"/></svg>`;
+      // Norse Sowilo (stepped lightning-sun rune)
+      return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L5.2 7.5H10.8L5.5 14"/></svg>`;
     case 'coral':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M6 1L11 6L6 11L1 6Z"/></svg>`;
+      // Norse Othala (diamond crest with crossed twin legs)
+      return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13.8L11.5 6.8L8 2.4L4.5 6.8L11 13.8"/></svg>`;
     case 'sky':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M6 1.2L11 10.2H1Z"/></svg>`;
+      // Norse Algiz (three-pronged upright sky trident)
+      return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2V14M8 7.6L3.4 3.4M8 7.6L12.6 3.4"/></svg>`;
   }
 }
 

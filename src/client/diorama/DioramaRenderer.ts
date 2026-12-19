@@ -112,12 +112,6 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
   },
 };
 
-const SIGNAL_COLORS: Record<SignalColor, number> = {
-  amber: 0xffb703,
-  coral: 0xff5d8f,
-  sky: 0x00b4d8,
-};
-
 const CHANNEL_COLORS: Record<1 | 2, number> = {
   1: 0x2ec4b6,
   2: 0x9b5de5,
@@ -385,6 +379,8 @@ export class DioramaRenderer implements IDioramaRenderer {
   private floatingFlora: FloatingFloraVisual[] = [];
   private goalGlowVisuals: GoalGlowVisual[] = [];
   private treasureGlowTex: THREE.CanvasTexture | null = null;
+  private runeTextures: Partial<Record<SignalColor, THREE.CanvasTexture>> = {};
+  private runeEmissiveTextures: Partial<Record<SignalColor, THREE.CanvasTexture>> = {};
 
   // Animation state
   private transitionElapsed = 1;
@@ -473,7 +469,7 @@ export class DioramaRenderer implements IDioramaRenderer {
           color: palette.paver,
           map: tex ?? undefined,
           bumpMap: tex ?? undefined,
-          bumpScale: 0.028,
+          bumpScale: 0.055,
           roughness: 0.78 + (v % 2) * 0.06,
           metalness: 0.02,
         })
@@ -1031,6 +1027,12 @@ export class DioramaRenderer implements IDioramaRenderer {
       this.treasureGlowTex.dispose();
       this.treasureGlowTex = null;
     }
+    for (const color of ['amber', 'coral', 'sky'] as SignalColor[]) {
+      this.runeTextures[color]?.dispose();
+      this.runeEmissiveTextures[color]?.dispose();
+    }
+    this.runeTextures = {};
+    this.runeEmissiveTextures = {};
 
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
@@ -1347,80 +1349,51 @@ export class DioramaRenderer implements IDioramaRenderer {
     autoFlip: boolean
   ): void {
     const holder = new THREE.Group();
-    holder.position.set(wx, 0.008, wz);
+    holder.position.set(wx, 0.012, wz);
 
-    const socketGeo = this.trackGeo(new THREE.CylinderGeometry(0.34, 0.34, 0.012, 24));
-    const socketMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x3b3847, roughness: 0.8 })
+    // Subtle carved stone bezel frame around the colored Norse rune tile
+    const bezelGeo = this.trackGeo(new RoundedBoxGeometry(0.80, 0.022, 0.80, 2, 0.008));
+    const bezelMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: autoFlip ? 0xf6d57a : 0x3b3d4f,
+        emissive: autoFlip ? 0xffd166 : 0x000000,
+        emissiveIntensity: autoFlip ? 0.32 : 0,
+        roughness: autoFlip ? 0.35 : 0.78,
+        metalness: autoFlip ? 0.25 : 0.08,
+      })
     );
-    const socket = new THREE.Mesh(socketGeo, socketMat);
-    socket.receiveShadow = true;
-    holder.add(socket);
+    const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+    bezel.receiveShadow = true;
+    holder.add(bezel);
 
-    if (autoFlip) {
-      const doubleRingGeo = this.trackGeo(new THREE.RingGeometry(0.36, 0.41, 24));
-      doubleRingGeo.rotateX(-Math.PI / 2);
-      const doubleRingMat = this.trackMat(
+    const plateGeo = this.trackGeo(new THREE.PlaneGeometry(0.71, 0.71));
+    plateGeo.rotateX(-Math.PI / 2);
+
+    const makeNorseRunePlate = (color: SignalColor): THREE.Group => {
+      const grp = new THREE.Group();
+      const { map, emissiveMap } = this.getOrCreateRuneTextures(color);
+      const mat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0xfff3c4,
-          emissive: 0xffe08a,
-          emissiveIntensity: 0.4,
-          roughness: 0.4,
-          side: THREE.DoubleSide,
+          map: map ?? undefined,
+          emissive: 0xffffff,
+          emissiveMap: emissiveMap ?? undefined,
+          emissiveIntensity: 0.65,
+          roughness: 0.42,
+          metalness: 0.04,
         })
       );
-      const outer = new THREE.Mesh(doubleRingGeo, doubleRingMat);
-      outer.position.y = 0.004;
-      holder.add(outer);
-    }
+      const mesh = new THREE.Mesh(plateGeo, mat);
+      mesh.position.y = 0.0125;
+      mesh.receiveShadow = true;
+      grp.add(mesh);
+      return grp;
+    };
 
-    const makeRuneMat = (hex: number) =>
-      this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: hex,
-          emissive: hex,
-          emissiveIntensity: 0.72,
-          roughness: 0.25,
-          side: THREE.DoubleSide,
-        })
-      );
-
-    // Amber: Circle / Sun rune
-    const amberGroup = new THREE.Group();
-    const amberMat = makeRuneMat(SIGNAL_COLORS.amber);
-    const amberRingGeo = this.trackGeo(new THREE.RingGeometry(0.15, 0.25, 24));
-    amberRingGeo.rotateX(-Math.PI / 2);
-    const amberDotGeo = this.trackGeo(new THREE.CircleGeometry(0.085, 16));
-    amberDotGeo.rotateX(-Math.PI / 2);
-    amberGroup.add(new THREE.Mesh(amberRingGeo, amberMat));
-    amberGroup.add(new THREE.Mesh(amberDotGeo, amberMat));
-    amberGroup.position.y = 0.009;
+    const amberGroup = makeNorseRunePlate('amber');
+    const coralGroup = makeNorseRunePlate('coral');
+    const skyGroup = makeNorseRunePlate('sky');
     holder.add(amberGroup);
-
-    // Coral: Diamond rune
-    const coralGroup = new THREE.Group();
-    const coralMat = makeRuneMat(SIGNAL_COLORS.coral);
-    const coralRingGeo = this.trackGeo(new THREE.RingGeometry(0.16, 0.27, 4));
-    coralRingGeo.rotateX(-Math.PI / 2);
-    const coralInnerGeo = this.trackGeo(new THREE.CircleGeometry(0.095, 4));
-    coralInnerGeo.rotateX(-Math.PI / 2);
-    coralGroup.add(new THREE.Mesh(coralRingGeo, coralMat));
-    coralGroup.add(new THREE.Mesh(coralInnerGeo, coralMat));
-    coralGroup.position.y = 0.009;
     holder.add(coralGroup);
-
-    // Sky: Triangle rune
-    const skyGroup = new THREE.Group();
-    const skyMat = makeRuneMat(SIGNAL_COLORS.sky);
-    const skyRingGeo = this.trackGeo(new THREE.RingGeometry(0.16, 0.28, 3));
-    skyRingGeo.rotateX(-Math.PI / 2);
-    skyRingGeo.rotateY(Math.PI / 6);
-    const skyInnerGeo = this.trackGeo(new THREE.CircleGeometry(0.09, 3));
-    skyInnerGeo.rotateX(-Math.PI / 2);
-    skyInnerGeo.rotateY(Math.PI / 6);
-    skyGroup.add(new THREE.Mesh(skyRingGeo, skyMat));
-    skyGroup.add(new THREE.Mesh(skyInnerGeo, skyMat));
-    skyGroup.position.y = 0.009;
     holder.add(skyGroup);
 
     this.worldGroup.add(holder);
@@ -1433,6 +1406,178 @@ export class DioramaRenderer implements IDioramaRenderer {
         sky: skyGroup,
       },
     });
+  }
+
+  private getOrCreateRuneTextures(color: SignalColor): {
+    map: THREE.CanvasTexture | null;
+    emissiveMap: THREE.CanvasTexture | null;
+  } {
+    if (this.runeTextures[color] && this.runeEmissiveTextures[color]) {
+      return {
+        map: this.runeTextures[color] ?? null,
+        emissiveMap: this.runeEmissiveTextures[color] ?? null,
+      };
+    }
+    if (typeof document === 'undefined') {
+      return { map: null, emissiveMap: null };
+    }
+
+    const styles: Record<
+      SignalColor,
+      {
+        bgTop: string;
+        bgBottom: string;
+        border: string;
+        glow: string;
+        stroke: string;
+        emissiveGlow: string;
+      }
+    > = {
+      amber: {
+        bgTop: '#ffb703',
+        bgBottom: '#d97b04',
+        border: '#ffe082',
+        glow: '#fff0a6',
+        stroke: '#fff9e6',
+        emissiveGlow: '#ffcf4d',
+      },
+      coral: {
+        bgTop: '#ff5d78',
+        bgBottom: '#cc2948',
+        border: '#ff9eb0',
+        glow: '#ffb3c1',
+        stroke: '#fff0f3',
+        emissiveGlow: '#ff708c',
+      },
+      sky: {
+        bgTop: '#22a7f0',
+        bgBottom: '#1264b5',
+        border: '#8ce4ff',
+        glow: '#a3ebff',
+        stroke: '#eefaff',
+        emissiveGlow: '#4cc9f0',
+      },
+    };
+    const st = styles[color];
+
+    const drawNorseRunePath = (ctx: CanvasRenderingContext2D) => {
+      ctx.beginPath();
+      if (color === 'amber') {
+        // Norse Sowilo: angular stepped sun-lightning rune
+        ctx.moveTo(154, 46);
+        ctx.lineTo(94, 124);
+        ctx.lineTo(162, 124);
+        ctx.lineTo(102, 210);
+      } else if (color === 'coral') {
+        // Norse Othala: diamond crest with crossed twin legs
+        ctx.moveTo(86, 210);
+        ctx.lineTo(176, 112);
+        ctx.lineTo(128, 48);
+        ctx.lineTo(80, 112);
+        ctx.lineTo(170, 210);
+      } else {
+        // Norse Algiz: three-pronged upright sky trident
+        ctx.moveTo(128, 46);
+        ctx.lineTo(128, 210);
+        ctx.moveTo(128, 124);
+        ctx.lineTo(66, 62);
+        ctx.moveTo(128, 124);
+        ctx.lineTo(190, 62);
+      }
+    };
+
+    // 1. Albedo / Color map (rich rune-colored background + carved symbol + faint matching border glow)
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (!ctx) return { map: null, emissiveMap: null };
+
+    const bgGrad = ctx.createRadialGradient(128, 112, 16, 128, 128, 178);
+    bgGrad.addColorStop(0, st.bgTop);
+    bgGrad.addColorStop(1, st.bgBottom);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle carved inner stone-tile frame border
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 240, 240);
+    ctx.strokeStyle = st.border;
+    ctx.globalAlpha = 0.52;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(17, 17, 222, 222);
+    ctx.globalAlpha = 1;
+
+    // Faint glowing aura along the symbol's borders (same rune color, lighter)
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = st.glow;
+    ctx.shadowBlur = 24;
+    ctx.strokeStyle = st.glow;
+    ctx.lineWidth = 22;
+    ctx.globalAlpha = 0.45;
+    drawNorseRunePath(ctx);
+    ctx.stroke();
+
+    // Subtle recessed dark-engraved edge for tactile carved depth
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = 'rgba(12, 18, 28, 0.65)';
+    ctx.lineWidth = 20;
+    ctx.translate(0, 3);
+    drawNorseRunePath(ctx);
+    ctx.stroke();
+    ctx.translate(0, -3);
+
+    // Crisp bright carved Norse rune core
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = st.glow;
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = st.stroke;
+    ctx.lineWidth = 14;
+    drawNorseRunePath(ctx);
+    ctx.stroke();
+    ctx.restore();
+
+    const mapTex = new THREE.CanvasTexture(c);
+    mapTex.colorSpace = THREE.SRGBColorSpace;
+    mapTex.anisotropy = 4;
+
+    // 2. Emissive map (black background so ONLY the rune symbol & its faint border halo glow!)
+    const ec = document.createElement('canvas');
+    ec.width = 256;
+    ec.height = 256;
+    const ectx = ec.getContext('2d');
+    let emissiveTex: THREE.CanvasTexture | null = null;
+    if (ectx) {
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, 256, 256);
+      ectx.lineCap = 'round';
+      ectx.lineJoin = 'round';
+      ectx.shadowColor = st.emissiveGlow;
+      ectx.shadowBlur = 26;
+      ectx.strokeStyle = st.emissiveGlow;
+      ectx.lineWidth = 20;
+      ectx.globalAlpha = 0.72;
+      drawNorseRunePath(ectx);
+      ectx.stroke();
+
+      ectx.shadowBlur = 10;
+      ectx.strokeStyle = st.glow;
+      ectx.lineWidth = 11;
+      ectx.globalAlpha = 0.95;
+      drawNorseRunePath(ectx);
+      ectx.stroke();
+
+      emissiveTex = new THREE.CanvasTexture(ec);
+      emissiveTex.colorSpace = THREE.SRGBColorSpace;
+    }
+
+    this.runeTextures[color] = mapTex;
+    if (emissiveTex) this.runeEmissiveTextures[color] = emissiveTex;
+    return { map: mapTex, emissiveMap: emissiveTex };
   }
 
   private buildSwitchButton(
@@ -3548,76 +3693,156 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     const rng = makeSeededRng(4011 + variant * 7919);
 
-    // Base warm off-white so material tint multiplies cleanly per biome
-    ctx.fillStyle = '#f7f5f0';
+    // 1. Subtle per-variant base stone tone so neighboring tiles feel hand-laid & varied
+    const baseTones = ['#faf6ee', '#f0e9dc', '#f5f0e5', '#eae3d5'];
+    ctx.fillStyle = baseTones[variant % baseTones.length];
     ctx.fillRect(0, 0, 256, 256);
 
-    // Subtle stone bevel border so every tile stays unmistakably crisp as a walkable square
-    ctx.strokeStyle = 'rgba(82, 74, 62, 0.22)';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, 246, 246);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(13, 13, 230, 230);
+    // 2. Soft warm-to-cool surface lighting gradient + weathered edge AO
+    const surfGrad = ctx.createLinearGradient(0, 0, 256, 256);
+    surfGrad.addColorStop(0, 'rgba(255, 253, 246, 0.24)');
+    surfGrad.addColorStop(0.55, 'rgba(220, 206, 184, 0.06)');
+    surfGrad.addColorStop(1, 'rgba(110, 92, 68, 0.20)');
+    ctx.fillStyle = surfGrad;
+    ctx.fillRect(0, 0, 256, 256);
 
-    // Natural grainy stone speckles & subtle mottling
-    for (let i = 0; i < 420; i++) {
+    // 3. Organic mineral blotches & weathered patches
+    for (let i = 0; i < 24; i++) {
+      const x = 14 + rng() * 228;
+      const y = 14 + rng() * 228;
+      const r = 10 + rng() * 28;
+      const warmDark = rng() > 0.42;
+      ctx.fillStyle = warmDark
+        ? `rgba(116, 98, 76, ${0.06 + rng() * 0.08})`
+        : `rgba(255, 252, 242, ${0.09 + rng() * 0.11})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Crisp sandstone grain, micro-pits & pale quartz speckles
+    for (let i = 0; i < 650; i++) {
       const x = rng() * 256;
       const y = rng() * 256;
-      const r = 1 + rng() * 3.4;
-      const dark = rng() > 0.45;
+      const r = 0.8 + rng() * 2.4;
+      const dark = rng() > 0.42;
       ctx.fillStyle = dark
-        ? `rgba(92, 82, 68, ${0.04 + rng() * 0.08})`
-        : `rgba(255, 255, 255, ${0.08 + rng() * 0.12})`;
+        ? `rgba(82, 68, 52, ${0.09 + rng() * 0.15})`
+        : `rgba(255, 253, 245, ${0.14 + rng() * 0.18})`;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Subtle larger mineral blotches
-    for (let i = 0; i < 14; i++) {
-      const x = 18 + rng() * 220;
-      const y = 18 + rng() * 220;
-      const r = 12 + rng() * 26;
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(110, 98, 82, 0.045)' : 'rgba(255, 252, 245, 0.07)';
+    // 5. 3D Chiseled Bevel Frame (sunlit top-left edge + deep shadowed bottom-right edge!)
+    // Outer mortar shadow edge
+    ctx.strokeStyle = 'rgba(58, 46, 34, 0.42)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 246, 246);
+
+    // Sunlit top & left bevel highlight
+    ctx.beginPath();
+    ctx.moveTo(12, 244);
+    ctx.lineTo(12, 12);
+    ctx.lineTo(244, 12);
+    ctx.strokeStyle = 'rgba(255, 253, 244, 0.72)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Shadowed bottom & right bevel
+    ctx.beginPath();
+    ctx.moveTo(244, 12);
+    ctx.lineTo(244, 244);
+    ctx.lineTo(12, 244);
+    ctx.strokeStyle = 'rgba(78, 62, 44, 0.44)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    // Subtle carved inner stone groove
+    ctx.strokeStyle = 'rgba(92, 76, 56, 0.18)';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(20, 20, 216, 216);
+
+    // 6. Subtle chipped edge notches (2-3 per tile) for hand-hewn sandstone character
+    const chipCount = 2 + (variant % 2);
+    for (let ch = 0; ch < chipCount; ch++) {
+      const side = Math.floor(rng() * 4);
+      const pos = 38 + rng() * 180;
+      const cx = side === 0 ? 12 : side === 1 ? 244 : pos;
+      const cy = side === 2 ? 12 : side === 3 ? 244 : pos;
+      ctx.fillStyle = 'rgba(72, 58, 42, 0.36)';
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 4 + rng() * 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Hairline stone cracks on variants 1 and 3
-    if (variant === 1 || variant === 3) {
-      ctx.strokeStyle = 'rgba(78, 68, 56, 0.28)';
-      ctx.lineWidth = 2.0;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      let cx = variant === 1 ? 26 + rng() * 40 : 180 + rng() * 40;
-      let cy = variant === 1 ? 30 + rng() * 40 : 190 + rng() * 30;
-      ctx.moveTo(cx, cy);
-      for (let s = 0; s < 5; s++) {
-        cx += (variant === 1 ? 18 : -16) + (rng() - 0.5) * 18;
-        cy += (variant === 1 ? 14 : -18) + (rng() - 0.5) * 16;
-        ctx.lineTo(cx, cy);
-      }
-      ctx.stroke();
-    }
-
-    // Tiny speckled gravel/debris dots near edges on variants 2 and 3
-    if (variant === 2 || variant === 3) {
-      for (let d = 0; d < 18; d++) {
-        const edge = Math.floor(rng() * 4);
-        const along = 18 + rng() * 220;
-        const dx = edge === 0 ? 18 + rng() * 18 : edge === 1 ? 220 + rng() * 18 : along;
-        const dy = edge === 2 ? 18 + rng() * 18 : edge === 3 ? 220 + rng() * 18 : along;
-        ctx.fillStyle = 'rgba(90, 82, 72, 0.24)';
+    // 7. Carved hairline stone cracks (with tiny sunlit rim beside the dark fissure!)
+    if (variant >= 1) {
+      const drawCrack = (startX: number, startY: number, dirX: number, dirY: number, segs: number) => {
+        const pts: [number, number][] = [[startX, startY]];
+        let cx = startX;
+        let cy = startY;
+        for (let s = 0; s < segs; s++) {
+          cx += dirX * (14 + rng() * 12) + (rng() - 0.5) * 16;
+          cy += dirY * (14 + rng() * 12) + (rng() - 0.5) * 16;
+          pts.push([cx, cy]);
+        }
+        // Subtle sunlit highlight rim next to the crack
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(255, 252, 242, 0.50)';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(dx, dy, 1.5 + rng() * 2.5, 0, Math.PI * 2);
-        ctx.fill();
+        pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px + 1.4, py + 1.4) : ctx.lineTo(px + 1.4, py + 1.4)));
+        ctx.stroke();
+
+        // Deep carved fissure
+        ctx.strokeStyle = 'rgba(66, 52, 38, 0.52)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.stroke();
+
+        // Small forked hairline branch mid-crack
+        if (pts.length >= 3) {
+          const [bx, by] = pts[2];
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = 'rgba(66, 52, 38, 0.38)';
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + (rng() - 0.5) * 28, by + (rng() - 0.5) * 28);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      if (variant === 1) {
+        drawCrack(14, 48 + rng() * 40, 1, 0.55, 4);
+      } else if (variant === 2) {
+        drawCrack(242, 160 + rng() * 40, -1, -0.45, 3);
+      } else {
+        drawCrack(60 + rng() * 40, 14, 0.45, 1, 4);
+        drawCrack(242, 70 + rng() * 40, -0.85, 0.4, 3);
       }
+    }
+
+    // 8. Tiny speckled gravel/debris flecks near tile edges
+    const debrisCount = variant === 0 ? 10 : 18;
+    for (let d = 0; d < debrisCount; d++) {
+      const edge = Math.floor(rng() * 4);
+      const along = 22 + rng() * 212;
+      const dx = edge === 0 ? 18 + rng() * 18 : edge === 1 ? 220 + rng() * 18 : along;
+      const dy = edge === 2 ? 18 + rng() * 18 : edge === 3 ? 220 + rng() * 18 : along;
+      ctx.fillStyle = `rgba(78, 64, 48, ${0.22 + rng() * 0.18})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 1.3 + rng() * 2.4, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
     return tex;
   }
 
