@@ -550,8 +550,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 4, silverMaxBlocks: 5 },
     difficultyScore: 4.0,
     tutorial: {
-      en: 'Heavy stone blocks slide one step when you push them—clear the way to make your turn!',
-      es: 'Los bloques de piedra se mueven un paso al empujarlos. ¡Despeja el camino para girar!',
+      en: 'Push round boulders to roll them one step out of your way!',
+      es: '¡Empuja las rocas redondas para rodarlas un paso fuera del camino!',
     },
   },
   {
