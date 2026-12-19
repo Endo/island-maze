@@ -981,7 +981,7 @@ export class GameApp {
           ${musicIconSvg}
         </button>
         <div class="title-logo-wrap">
-          <img class="title-logo-img" src="/images/logo-island-maze.png" alt="${escapeHtml(t.appTitle)}" />
+          <img class="title-logo-img" src="/images/logo-island-steps.png?v=2" alt="${escapeHtml(t.appTitle)}" />
         </div>
         <div class="title-pill-stack">
           ${pillsHtml}
