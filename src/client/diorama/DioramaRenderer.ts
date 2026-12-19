@@ -1351,22 +1351,24 @@ export class DioramaRenderer implements IDioramaRenderer {
     const holder = new THREE.Group();
     holder.position.set(wx, 0.012, wz);
 
-    // Subtle carved stone bezel frame around the colored Norse rune tile
-    const bezelGeo = this.trackGeo(new RoundedBoxGeometry(0.80, 0.022, 0.80, 2, 0.008));
-    const bezelMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: autoFlip ? 0xf6d57a : 0x3b3d4f,
-        emissive: autoFlip ? 0xffd166 : 0x000000,
-        emissiveIntensity: autoFlip ? 0.32 : 0,
-        roughness: autoFlip ? 0.35 : 0.78,
-        metalness: autoFlip ? 0.25 : 0.08,
-      })
-    );
-    const bezel = new THREE.Mesh(bezelGeo, bezelMat);
-    bezel.receiveShadow = true;
-    holder.add(bezel);
+    // Slim golden outer frame ONLY for shifting memory runes (no dark border on normal runes!)
+    if (autoFlip) {
+      const bezelGeo = this.trackGeo(new RoundedBoxGeometry(0.79, 0.018, 0.79, 2, 0.008));
+      const bezelMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf6d57a,
+          emissive: 0xffd166,
+          emissiveIntensity: 0.34,
+          roughness: 0.35,
+          metalness: 0.25,
+        })
+      );
+      const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+      bezel.receiveShadow = true;
+      holder.add(bezel);
+    }
 
-    const plateGeo = this.trackGeo(new THREE.PlaneGeometry(0.71, 0.71));
+    const plateGeo = this.trackGeo(new THREE.PlaneGeometry(0.73, 0.73));
     plateGeo.rotateX(-Math.PI / 2);
 
     const makeNorseRunePlate = (color: SignalColor): THREE.Group => {
@@ -1499,14 +1501,11 @@ export class DioramaRenderer implements IDioramaRenderer {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Subtle carved inner stone-tile frame border
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(8, 8, 240, 240);
+    // Subtle luminous inner frame border in lighter rune color (no dark/black border!)
     ctx.strokeStyle = st.border;
-    ctx.globalAlpha = 0.52;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(17, 17, 222, 222);
+    ctx.globalAlpha = 0.58;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, 236, 236);
     ctx.globalAlpha = 1;
 
     // Faint glowing aura along the symbol's borders (same rune color, lighter)
@@ -1589,10 +1588,10 @@ export class DioramaRenderer implements IDioramaRenderer {
   ): void {
     const chColor = CHANNEL_COLORS[channel];
 
-    // 1. Heavy beveled iron/stone floor housing frame
+    // 1. Heavy beveled stone/bronze floor housing frame (warm stone-grey, no harsh black border)
     const housingGeo = this.trackGeo(new RoundedBoxGeometry(0.68, 0.055, 0.68, 2, 0.016));
     const housingMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x454d5e, roughness: 0.72, metalness: 0.22 })
+      new THREE.MeshStandardMaterial({ color: 0x7c8494, roughness: 0.72, metalness: 0.16 })
     );
     const housing = new THREE.Mesh(housingGeo, housingMat);
     housing.position.set(wx, 0.026, wz);
@@ -1600,10 +1599,10 @@ export class DioramaRenderer implements IDioramaRenderer {
     housing.castShadow = true;
     this.worldGroup.add(housing);
 
-    // 2. Dark recessed socket well inside the housing
+    // 2. Recessed stone socket well inside the housing
     const wellGeo = this.trackGeo(new THREE.BoxGeometry(0.54, 0.022, 0.54));
     const wellMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.85 })
+      new THREE.MeshStandardMaterial({ color: 0x525a6a, roughness: 0.82 })
     );
     const well = new THREE.Mesh(wellGeo, wellMat);
     well.position.set(wx, 0.048, wz);
