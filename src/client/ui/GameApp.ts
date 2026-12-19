@@ -2100,10 +2100,6 @@ export class GameApp {
       };
       this.openModal = 'new-game';
       this.renderModal();
-      const nameInput = this.modalRootEl.querySelector<HTMLInputElement>(
-        '[data-customizer-name-input]',
-      );
-      nameInput?.focus();
     } else if (action === 'title-continue') {
       const saves = this.storage.getSavedGames();
       if (saves.length >= 1) {
