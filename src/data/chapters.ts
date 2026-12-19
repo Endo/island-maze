@@ -41,36 +41,36 @@ export const CHAPTERS: ChapterDef[] = [
     id: 4,
     biome: 'autumn',
     title: {
-      en: 'Endless Echoes',
-      es: 'Ecos Infinitos',
+      en: 'Glowing Runes',
+      es: 'Runas Brillantes',
     },
     subtitle: {
-      en: 'Echo Totem [1] inside itself and dash across crumbling mossy stones.',
-      es: 'Encadena el Tótem [1] dentro de sí mismo sobre piedras musgosas.',
+      en: 'Match amber and coral floor runes to steer around clever twists.',
+      es: 'Sigue las runas ámbar y coral para girar en los momentos justos.',
     },
   },
   {
     id: 5,
     biome: 'crystal',
     title: {
-      en: 'Glowing Runes',
-      es: 'Runas Brillantes',
+      en: 'Endless Echoes',
+      es: 'Ecos Infinitos',
     },
     subtitle: {
-      en: 'Follow amber, coral, and sky floor runes that shift beneath your feet.',
-      es: 'Sigue las runas ámbar, coral y cielo que cambian bajo tus pasos.',
+      en: 'Echo Totem [1] inside itself across mossy stones and bump rails.',
+      es: 'Encadena el Tótem [1] dentro de sí mismo sobre musgo y bordes guía.',
     },
   },
   {
     id: 6,
     biome: 'crystal',
     title: {
-      en: 'Twin Spirits',
-      es: 'Espíritus Gemelos',
+      en: 'Grand Isles',
+      es: 'Islas Maestras',
     },
     subtitle: {
-      en: 'Step through shimmering portals and guide two spirits in harmony.',
-      es: 'Cruza portales brillantes y guía a dos espíritus en armonía.',
+      en: 'Combine echoes, shifting runes, portals, and twin spirits in harmony.',
+      es: 'Combina ecos, runas cambiantes, portales y espíritus gemelos.',
     },
   },
 ];

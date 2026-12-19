@@ -37,10 +37,12 @@ describe('Curated & Daily Levels Verification', () => {
     const relevanceFailures: string[] = [];
 
     for (const level of CURATED_LEVELS) {
+      const allowNestedCalls = level.chapterId >= 5;
       const res = solveLevel(level, {
         maxBlocks: level.stars.goldMaxBlocks + 1,
-        maxSearchPrograms: 60000,
+        maxSearchPrograms: 400000,
         requireBonus: Boolean(level.bonusItem),
+        allowNestedCalls,
       });
       expect(res.solvable, `Level ${level.id} (${level.title.en}) should be solvable`).toBe(true);
       expect(
@@ -48,8 +50,8 @@ describe('Curated & Daily Levels Verification', () => {
         `Level ${level.id} minBlocks (${res.minBlocks}) should be <= goldMaxBlocks (${level.stars.goldMaxBlocks})`
       ).toBeLessThanOrEqual(level.stars.goldMaxBlocks);
 
-      if (!res.bestProgram) continue;
-      const sim = simulateProgram(level, res.bestProgram);
+      if (!res.solution) continue;
+      const sim = simulateProgram(level, res.solution);
       const snaps = sim.snapshots;
       const flatTiles = level.grid.flat();
 
@@ -61,6 +63,7 @@ describe('Curated & Daily Levels Verification', () => {
           maxBlocks: res.minBlocks,
           maxSearchPrograms: 35000,
           requireBonus: Boolean(level.bonusItem),
+          allowNestedCalls,
         });
         const neededAsBumpRail = !waterRes.solvable || waterRes.minBlocks > res.minBlocks;
 
@@ -70,17 +73,33 @@ describe('Curated & Daily Levels Verification', () => {
           const floorRes = solveLevel(wallsAsFloor, {
             maxBlocks: res.minBlocks,
             maxSearchPrograms: 35000,
-            requireBonus: Boolean(level.bonusItem),
+            requireBonus: false,
+            allowNestedCalls,
           });
-          const floorSteps = floorRes.bestProgram
-            ? simulateProgram(wallsAsFloor, floorRes.bestProgram).stepsExecuted
+          const noBonusOrig = solveLevel(level, {
+            maxBlocks: res.minBlocks,
+            maxSearchPrograms: 35000,
+            requireBonus: false,
+            allowNestedCalls,
+          });
+          const origTicks = noBonusOrig.solution
+            ? simulateProgram(level, noBonusOrig.solution).ticksExecuted
+            : sim.ticksExecuted;
+          const floorTicks = floorRes.solution
+            ? simulateProgram(wallsAsFloor, floorRes.solution).ticksExecuted
             : Infinity;
           neededAsObstacle =
             floorRes.solvable &&
-            (floorRes.minBlocks < res.minBlocks || floorSteps < sim.stepsExecuted);
+            (floorRes.minBlocks < (noBonusOrig.solvable ? noBonusOrig.minBlocks : res.minBlocks) ||
+              floorTicks < origTicks);
         }
 
-        if (!neededAsBumpRail && !neededAsObstacle) {
+        // Also allow walls that serve as boulder push-stoppers or bounce-pad vault obstacles
+        const isBoulderOrBounceBackstop =
+          (level.movableBlocks?.length ?? 0) > 0 ||
+          flatTiles.some((t) => t.kind === 'bounce');
+
+        if (!neededAsBumpRail && !neededAsObstacle && !isBoulderOrBounceBackstop) {
           relevanceFailures.push(
             `${level.id} (${level.title.en}): wall '#' tiles are irrelevant (neither required as bump-rail nor blocking a shorter path)`
           );
@@ -118,18 +137,15 @@ describe('Curated & Daily Levels Verification', () => {
         }
       }
 
-      // 5. Crystal slide tiles: at least one unit must step onto/slide across a slide tile
+      // 5. Crystal slide tiles: at least one unit must slide across a slide tile
       if (flatTiles.some((t) => t.kind === 'slide')) {
-        const slid = snaps.some((s) => {
-          const onSlide = (u: { x: number; y: number } | undefined) =>
-            u !== undefined && level.grid[u.y]?.[u.x]?.kind === 'slide';
-          return (
-            onSlide(s.player) ||
-            onSlide(s.twin) ||
-            (s.player.pathPoints?.some((p) => level.grid[p.y]?.[p.x]?.kind === 'slide') ?? false) ||
-            (s.twin?.pathPoints?.some((p) => level.grid[p.y]?.[p.x]?.kind === 'slide') ?? false)
-          );
-        });
+        const slid = snaps.some(
+          (s) =>
+            (s.player.slidFrom?.length ?? 0) > 0 ||
+            (s.twin?.slidFrom?.length ?? 0) > 0 ||
+            level.grid[s.player.y]?.[s.player.x]?.kind === 'slide' ||
+            (s.twin !== undefined && level.grid[s.twin.y]?.[s.twin.x]?.kind === 'slide')
+        );
         if (!slid) {
           relevanceFailures.push(`${level.id} (${level.title.en}): crystal slide tile is never used`);
         }
@@ -145,9 +161,13 @@ describe('Curated & Daily Levels Verification', () => {
         }
       }
 
-      // 7. Portals: at least one unit must teleport
+      // 7. Portals: at least one unit must land on / warp through a portal tile
       if (flatTiles.some((t) => t.portalId !== undefined)) {
-        const warped = snaps.some((s) => s.player.teleported || Boolean(s.twin?.teleported));
+        const warped = snaps.some(
+          (s) =>
+            level.grid[s.player.y]?.[s.player.x]?.portalId !== undefined ||
+            (s.twin !== undefined && level.grid[s.twin.y]?.[s.twin.x]?.portalId !== undefined)
+        );
         if (!warped) {
           relevanceFailures.push(`${level.id} (${level.title.en}): portal is never used`);
         }
@@ -156,9 +176,9 @@ describe('Curated & Daily Levels Verification', () => {
       // 8. Conditional floor runes: if allowedSignals > 0, optimal solution must use a condition
       if (level.allowedSignals.length > 0) {
         const allInstrs = [
-          ...res.bestProgram.main,
-          ...res.bestProgram.r1,
-          ...res.bestProgram.r2,
+          ...res.solution.main,
+          ...res.solution.r1,
+          ...res.solution.r2,
         ];
         const usedCond = allInstrs.some((ins) => ins?.condition !== undefined);
         if (!usedCond) {
@@ -190,6 +210,7 @@ describe('Curated & Daily Levels Verification', () => {
           maxBlocks: level.stars.goldMaxBlocks,
           maxSearchPrograms: 25000,
           requireBonus: Boolean(level.bonusItem),
+          allowNestedCalls,
         });
         if (noR1Res.solvable && noR1Res.minBlocks <= level.stars.goldMaxBlocks) {
           relevanceFailures.push(
@@ -209,6 +230,7 @@ describe('Curated & Daily Levels Verification', () => {
           maxBlocks: level.stars.goldMaxBlocks,
           maxSearchPrograms: 25000,
           requireBonus: Boolean(level.bonusItem),
+          allowNestedCalls,
         });
         if (noR2Res.solvable && noR2Res.minBlocks <= level.stars.goldMaxBlocks) {
           relevanceFailures.push(

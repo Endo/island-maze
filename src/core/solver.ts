@@ -91,7 +91,12 @@ function cloneProgramToLimits(
 
 export function solveLevel(
   level: LevelDef,
-  options?: { maxBlocks?: number; maxSearchPrograms?: number; requireBonus?: boolean }
+  options?: {
+    maxBlocks?: number;
+    maxSearchPrograms?: number;
+    requireBonus?: boolean;
+    allowNestedCalls?: boolean;
+  }
 ): SolveResult {
   const totalSlots =
     level.slotLimits.main + level.slotLimits.r1 + level.slotLimits.r2;
@@ -101,6 +106,7 @@ export function solveLevel(
   );
   const maxSearchPrograms = options?.maxSearchPrograms ?? 12000;
   const requireBonus = options?.requireBonus ?? Boolean(level.bonusItem);
+  const allowNestedCalls = options?.allowNestedCalls ?? true;
 
   const usableSignals = getUsableSignals(level);
   const hasBothTurns =
@@ -115,7 +121,7 @@ export function solveLevel(
     if (statesExplored >= maxSearchPrograms) break;
 
     const splits = buildSplits(level, k);
-    const maxCondsForK = usableSignals.length > 0 ? k : 0;
+    const maxCondsForK = usableSignals.length > 0 ? Math.min(k, Math.max(2, usableSignals.length)) : 0;
 
     for (let targetConds = 0; targetConds <= maxCondsForK; targetConds++) {
       if (statesExplored >= maxSearchPrograms) break;
@@ -123,11 +129,17 @@ export function solveLevel(
       for (const split of splits) {
         if (statesExplored >= maxSearchPrograms) break;
 
-        const allowedForSplit: ActionKind[] = level.allowedActions.filter((a) => {
-          if (a === 'call1' && split.r1 === 0) return false;
-          if (a === 'call2' && split.r2 === 0) return false;
-          return true;
-        });
+        const allowedForSplit: ActionKind[] = level.allowedActions
+          .filter((a) => {
+            if (a === 'call1' && split.r1 === 0) return false;
+            if (a === 'call2' && split.r2 === 0) return false;
+            return true;
+          })
+          .sort((a, b) => {
+            const rank = (x: ActionKind) =>
+              x === 'call1' ? 0 : x === 'call2' ? 1 : x === 'forward' ? 2 : 3;
+            return rank(a) - rank(b);
+          });
 
         const uncondInstrs: Instruction[] = allowedForSplit.map((action) => ({
           action,
@@ -160,6 +172,13 @@ export function solveLevel(
 
           const remSlots = totalSlotsInSplit - globalIdx;
           if (remConds < 0 || remConds > remSlots) return null;
+
+          // Early prune right after main track is filled: if no routine is called at all, skip enumerating r1/r2!
+          if (globalIdx === split.main) {
+            if (split.r1 > 0 && split.r2 === 0 && !mainCalls1) return null;
+            if (split.r2 > 0 && split.r1 === 0 && !mainCalls2) return null;
+            if ((split.r1 > 0 || split.r2 > 0) && !mainCalls1 && !mainCalls2) return null;
+          }
 
           if (globalIdx === totalSlotsInSplit) {
             if (!hasForward && !startIsGoal) return null;
@@ -254,6 +273,11 @@ export function solveLevel(
                 ) {
                   continue;
                 }
+              }
+
+              // Disallow nested Totem calls in chapters before Recursion is unlocked
+              if (!allowNestedCalls && track !== 'main' && (instr.action === 'call1' || instr.action === 'call2')) {
+                continue;
               }
 
               // Prune unreachable slots after unconditional self-tail-call

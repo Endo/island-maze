@@ -494,7 +494,7 @@ export class GameApp {
   }
 
   private isNestedTotemAllowed(): boolean {
-    return this.currentLevel.chapterId >= 4;
+    return this.currentLevel.chapterId >= 5;
   }
 
   private isGuidedSpotlightLevel(): boolean {
