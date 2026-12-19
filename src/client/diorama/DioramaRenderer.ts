@@ -255,12 +255,15 @@ interface UnitRig {
 
 interface BlockVisual {
   group: THREE.Group;
+  boulderMesh: THREE.Group;
   fromX: number;
   fromZ: number;
   targetX: number;
   targetZ: number;
   currentX: number;
   currentZ: number;
+  rollX: number;
+  rollZ: number;
 }
 
 function easeOutCubic(t: number): number {
@@ -378,7 +381,6 @@ export class DioramaRenderer implements IDioramaRenderer {
   private worldModelsPopulated = false;
   private wallAnchors: WallSlotAnchor[] = [];
   private bridgeDeckHolders: { bridge: BridgeTileVisual; fallbackPlanks: THREE.Group }[] = [];
-  private blockCoreHolders: { block: BlockVisual; fallbackMesh: THREE.Mesh }[] = [];
   private cloudVisuals: CloudVisual[] = [];
   private floatingFlora: FloatingFloraVisual[] = [];
   private goalGlowVisuals: GoalGlowVisual[] = [];
@@ -1075,7 +1077,6 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.worldModelsPopulated = false;
     this.wallAnchors = [];
     this.bridgeDeckHolders = [];
-    this.blockCoreHolders = [];
     this.cloudVisuals = [];
     this.floatingFlora = [];
     this.goalGlowVisuals = [];
@@ -1859,55 +1860,103 @@ export class DioramaRenderer implements IDioramaRenderer {
     const wz = this.gridToWorldZ(pt.y);
 
     const group = new THREE.Group();
-    group.position.set(wx, 0.275, wz);
+    group.position.set(wx, 0.31, wz);
 
-    const cubeGeo = this.trackGeo(new RoundedBoxGeometry(0.68, 0.55, 0.68, 2, 0.06));
-    const cubeMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x8d99ae,
-        roughness: 0.62,
-        metalness: 0.08,
+    // Subtle grounded contact shadow beneath the round boulder
+    const shadowGeo = this.trackGeo(new THREE.CircleGeometry(0.30, 18));
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x101824,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
       })
     );
-    const cube = new THREE.Mesh(cubeGeo, cubeMat);
-    cube.castShadow = true;
-    cube.receiveShadow = true;
-    group.add(cube);
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    shadow.position.y = -0.302;
+    group.add(shadow);
 
-    // Glowing carved top rune cap so pushable blocks stand out from static walls
-    const inlayGeo = this.trackGeo(new RoundedBoxGeometry(0.42, 0.03, 0.42, 1, 0.01));
-    const inlayMat = this.trackMat(
+    // Sculpted, slightly irregular round low-poly boulder so pushing & rolling feels natural
+    const boulderMesh = new THREE.Group();
+    const rockGeo = this.trackGeo(new THREE.IcosahedronGeometry(0.32, 2));
+    const posAttr = rockGeo.attributes.position;
+    const rng = makeSeededRng(pt.x * 911 + pt.y * 353 + 17);
+    const p1 = rng() * Math.PI * 2;
+    const p2 = rng() * Math.PI * 2;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < posAttr.count; i++) {
+      v.fromBufferAttribute(posAttr, i);
+      // Gentle deterministic multi-frequency lumpiness (round overall, naturally irregular!)
+      const n =
+        Math.sin(v.x * 7.5 + p1) * Math.cos(v.y * 6.8 + p2) * 0.055 +
+        Math.sin(v.z * 9.2 - p1) * Math.cos(v.x * 5.4) * 0.038 +
+        Math.cos(v.y * 11.0 + v.z * 8.0) * 0.022;
+      v.multiplyScalar(1 + n);
+      // Slightly wider/sturdier at the equator, gently flattened poles
+      v.y *= 0.94;
+      posAttr.setXYZ(i, v.x, v.y, v.z);
+    }
+    rockGeo.computeVertexNormals();
+
+    const rockMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x48cae4,
+        color: 0x8b95a5,
+        roughness: 0.84,
+        metalness: 0.04,
+        flatShading: true,
+      })
+    );
+    const rock = new THREE.Mesh(rockGeo, rockMat);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    boulderMesh.add(rock);
+
+    // Subtle carved glowing rune belt around the boulder so it reads unmistakably as pushable
+    const bandGeo = this.trackGeo(new THREE.TorusGeometry(0.308, 0.022, 6, 20));
+    bandGeo.rotateX(Math.PI / 2);
+    const bandMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x56cfe1,
         emissive: 0x00b4d8,
-        emissiveIntensity: 0.55,
-        roughness: 0.25,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
       })
     );
-    const topInlay = new THREE.Mesh(inlayGeo, inlayMat);
-    topInlay.position.y = 0.275;
-    group.add(topInlay);
+    const band = new THREE.Mesh(bandGeo, bandMat);
+    boulderMesh.add(band);
 
-    const trimGeo = this.trackGeo(new THREE.BoxGeometry(0.71, 0.09, 0.71));
-    const trimMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x5c677d, roughness: 0.7 })
+    // Two small darker stone mineral patches on the boulder surface so rolling motion is visible!
+    const patchGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.085, 0));
+    const patchMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x626d7d, roughness: 0.9, flatShading: true })
     );
-    const trim = new THREE.Mesh(trimGeo, trimMat);
-    trim.position.y = 0.02;
-    group.add(trim);
+    const patchA = new THREE.Mesh(patchGeo, patchMat);
+    patchA.position.set(0.18, 0.16, 0.14);
+    patchA.scale.set(1.2, 0.55, 1.0);
+    boulderMesh.add(patchA);
+
+    const patchB = new THREE.Mesh(patchGeo, patchMat);
+    patchB.position.set(-0.19, -0.11, -0.15);
+    patchB.scale.set(1.1, 0.6, 0.95);
+    boulderMesh.add(patchB);
+
+    group.add(boulderMesh);
 
     this.worldGroup.add(group);
     const blockVis: BlockVisual = {
       group,
+      boulderMesh,
       fromX: wx,
       fromZ: wz,
       targetX: wx,
       targetZ: wz,
       currentX: wx,
       currentZ: wz,
+      rollX: 0,
+      rollZ: 0,
     };
     this.blockVisuals.push(blockVis);
-    this.blockCoreHolders.push({ block: blockVis, fallbackMesh: cube });
   }
 
   // ---------------------------------------------------------------------------
@@ -2175,27 +2224,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 4. Upgrade pushable movable blocks with 3D carved stone relics
-    for (const holder of this.blockCoreHolders) {
-      const plinth = worldAssets.instantiate('wallBlockHalf', {
-        tintColor: 0x64748b,
-        tintStrength: 0.35,
-      });
-      const carvedTop = worldAssets.instantiate('resourceStone');
-      if (!plinth) continue;
-      for (const m of plinth.materials) this.trackMat(m);
-
-      holder.fallbackMesh.visible = false;
-      plinth.group.scale.set(0.68, 0.96, 0.68);
-      plinth.group.position.set(0, -0.275, 0);
-      holder.block.group.add(plinth.group);
-
-      if (carvedTop) {
-        carvedTop.group.scale.set(1.3, 0.32, 1.3);
-        carvedTop.group.position.set(0, 0.18, 0);
-        holder.block.group.add(carvedTop.group);
-      }
-    }
+    // 4. Pushable boulders already use custom sculpted irregular round meshes (no square plinth override)
 
     // 5. Frame Goal Treasure Shrines with carved runic pillars & warm lanterns on water-facing corners
     for (const gp of this.goalPositions) {
@@ -3789,12 +3818,22 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 10. Movable blocks slide
+    // 10. Movable round boulders roll smoothly in the direction pushed
     const blockEase = easeInOutQuad(t);
     for (const block of this.blockVisuals) {
+      const prevX = block.currentX;
+      const prevZ = block.currentZ;
       block.currentX = block.fromX + (block.targetX - block.fromX) * blockEase;
       block.currentZ = block.fromZ + (block.targetZ - block.fromZ) * blockEase;
-      block.group.position.set(block.currentX, 0.275, block.currentZ);
+      const dx = block.currentX - prevX;
+      const dz = block.currentZ - prevZ;
+      if (Math.abs(dx) > 1e-5 || Math.abs(dz) > 1e-5) {
+        // Roll angle = arc length / boulder radius (~0.32)
+        block.rollZ -= dx / 0.32;
+        block.rollX += dz / 0.32;
+        block.boulderMesh.rotation.set(block.rollX, 0, block.rollZ);
+      }
+      block.group.position.set(block.currentX, 0.31, block.currentZ);
     }
 
     // 11. Fox-Bot Explorers
