@@ -917,7 +917,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       const nextPressed = pressedByPlayer || pressedByTwin || pressedByBlock;
       const changed = nextPressed !== sw.isPressed;
       sw.isPressed = nextPressed;
-      sw.targetY = nextPressed ? 0.036 : 0.095;
+      sw.targetY = nextPressed ? 0.022 : 0.072;
 
       if (durationMs <= 0) {
         sw.delayRemaining = 0;
@@ -1588,65 +1588,34 @@ export class DioramaRenderer implements IDioramaRenderer {
   ): void {
     const chColor = CHANNEL_COLORS[channel];
 
-    // 1. Heavy beveled stone/bronze floor housing frame (warm stone-grey, no harsh black border)
-    const housingGeo = this.trackGeo(new RoundedBoxGeometry(0.68, 0.055, 0.68, 2, 0.016));
-    const housingMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x7c8494, roughness: 0.72, metalness: 0.16 })
-    );
-    const housing = new THREE.Mesh(housingGeo, housingMat);
-    housing.position.set(wx, 0.026, wz);
-    housing.receiveShadow = true;
-    housing.castShadow = true;
-    this.worldGroup.add(housing);
-
-    // 2. Recessed stone socket well inside the housing
-    const wellGeo = this.trackGeo(new THREE.BoxGeometry(0.54, 0.022, 0.54));
-    const wellMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x525a6a, roughness: 0.82 })
-    );
-    const well = new THREE.Mesh(wellGeo, wellMat);
-    well.position.set(wx, 0.048, wz);
-    well.receiveShadow = true;
-    this.worldGroup.add(well);
-
-    // 3. Four brass corner rivets on the switch frame
-    const rivetGeo = this.trackGeo(new THREE.CylinderGeometry(0.028, 0.032, 0.018, 8));
-    const rivetMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd4a84f, roughness: 0.35, metalness: 0.55 })
-    );
-    for (const [rx, rz] of [
-      [-0.27, -0.27],
-      [0.27, -0.27],
-      [-0.27, 0.27],
-      [0.27, 0.27],
-    ]) {
-      const rivet = new THREE.Mesh(rivetGeo, rivetMat);
-      rivet.position.set(wx + rx, 0.058, wz + rz);
-      this.worldGroup.add(rivet);
-    }
-
-    // 4. Spring-loaded raised pressure plate group (visibly descends when stepped on!)
+    // Clean, standalone raised pressure switch plate sitting directly on the stone tile
+    // (no clunky grey box or plain corner dots!)
     const padGroup = new THREE.Group();
-    padGroup.position.set(wx, 0.095, wz);
+    padGroup.position.set(wx, 0.072, wz);
 
-    // Metallic piston skirt beneath the plate so its travel height reads clearly
-    const skirtGeo = this.trackGeo(new THREE.BoxGeometry(0.41, 0.055, 0.41));
+    // Subtle recessed base skirt directly beneath the plate so its press-down travel reads clearly
+    const skirtGeo = this.trackGeo(new RoundedBoxGeometry(0.50, 0.05, 0.50, 2, 0.02));
     const skirtMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x7a8599, roughness: 0.45, metalness: 0.45 })
+      new THREE.MeshStandardMaterial({
+        color: chColor,
+        roughness: 0.65,
+        metalness: 0.1,
+      })
     );
+    skirtMat.color.multiplyScalar(0.58);
     const skirt = new THREE.Mesh(skirtGeo, skirtMat);
-    skirt.position.y = -0.045;
+    skirt.position.y = -0.042;
     padGroup.add(skirt);
 
-    // Main raised beveled colored pressure plate
-    const padGeo = this.trackGeo(new RoundedBoxGeometry(0.47, 0.072, 0.47, 2, 0.018));
+    // Main raised beveled colored pressure switch plate
+    const padGeo = this.trackGeo(new RoundedBoxGeometry(0.56, 0.072, 0.56, 2, 0.026));
     const padMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: chColor,
         emissive: chColor,
         emissiveIntensity: 0.24,
-        roughness: 0.32,
-        metalness: 0.08,
+        roughness: 0.34,
+        metalness: 0.06,
       })
     );
     const pad = new THREE.Mesh(padGeo, padMat);
@@ -1654,7 +1623,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     pad.receiveShadow = true;
     padGroup.add(pad);
 
-    // Crisp recessed inner bezel + raised center diamond switch icon on top
+    // Crisp luminous diamond switch emblem on top
     const iconMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xf4fbff,
@@ -1663,13 +1632,13 @@ export class DioramaRenderer implements IDioramaRenderer {
         roughness: 0.28,
       })
     );
-    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.125, 0.16, 4));
+    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.135, 0.175, 4));
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, iconMat);
     ring.position.y = 0.038;
     padGroup.add(ring);
 
-    const centerDotGeo = this.trackGeo(new THREE.BoxGeometry(0.09, 0.014, 0.09));
+    const centerDotGeo = this.trackGeo(new THREE.BoxGeometry(0.095, 0.014, 0.095));
     const centerDot = new THREE.Mesh(centerDotGeo, iconMat);
     centerDot.rotation.y = Math.PI / 4;
     centerDot.position.y = 0.039;
@@ -1683,8 +1652,8 @@ export class DioramaRenderer implements IDioramaRenderer {
       padGroup,
       padMat,
       isPressed: false,
-      currentY: 0.095,
-      targetY: 0.095,
+      currentY: 0.072,
+      targetY: 0.072,
       delayRemaining: 0,
     });
   }
