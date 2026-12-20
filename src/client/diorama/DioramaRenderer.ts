@@ -381,6 +381,7 @@ export class DioramaRenderer implements IDioramaRenderer {
   private treasureGlowTex: THREE.CanvasTexture | null = null;
   private runeTextures: Partial<Record<SignalColor, THREE.CanvasTexture>> = {};
   private runeEmissiveTextures: Partial<Record<SignalColor, THREE.CanvasTexture>> = {};
+  private runeAuraTex: THREE.CanvasTexture | null = null;
 
   // Animation state
   private transitionElapsed = 1;
@@ -1045,6 +1046,10 @@ export class DioramaRenderer implements IDioramaRenderer {
     }
     this.runeTextures = {};
     this.runeEmissiveTextures = {};
+    if (this.runeAuraTex) {
+      this.runeAuraTex.dispose();
+      this.runeAuraTex = null;
+    }
 
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
@@ -1389,6 +1394,14 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     const plateGeo = this.trackGeo(new THREE.PlaneGeometry(0.73, 0.73));
     plateGeo.rotateX(-Math.PI / 2);
+    const auraGeo = this.trackGeo(new THREE.PlaneGeometry(1.06, 1.06));
+    auraGeo.rotateX(-Math.PI / 2);
+    const auraTex = this.getOrCreateRuneAuraTexture();
+    const runeAuraColors: Record<SignalColor, number> = {
+      amber: 0xffb703,
+      coral: 0xff5d78,
+      sky: 0x22a7f0,
+    };
 
     const makeNorseRunePlate = (color: SignalColor): THREE.Group => {
       const grp = new THREE.Group();
@@ -1398,7 +1411,7 @@ export class DioramaRenderer implements IDioramaRenderer {
           map: map ?? undefined,
           emissive: 0xffffff,
           emissiveMap: emissiveMap ?? undefined,
-          emissiveIntensity: 0.65,
+          emissiveIntensity: 0.78,
           roughness: 0.42,
           metalness: 0.04,
         })
@@ -1407,6 +1420,24 @@ export class DioramaRenderer implements IDioramaRenderer {
       mesh.position.y = 0.0125;
       mesh.receiveShadow = true;
       grp.add(mesh);
+
+      // Soft matching outer glow radiating around the rune tile to visually link with rune-bound slots
+      if (auraTex) {
+        const auraMat = this.trackMat(
+          new THREE.MeshBasicMaterial({
+            map: auraTex,
+            color: runeAuraColors[color],
+            transparent: true,
+            opacity: 0.48,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+        auraMesh.position.y = 0.016;
+        grp.add(auraMesh);
+      }
+
       return grp;
     };
 
@@ -1600,6 +1631,30 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.runeTextures[color] = mapTex;
     if (emissiveTex) this.runeEmissiveTextures[color] = emissiveTex;
     return { map: mapTex, emissiveMap: emissiveTex };
+  }
+
+  private getOrCreateRuneAuraTexture(): THREE.CanvasTexture | null {
+    if (this.runeAuraTex) return this.runeAuraTex;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+
+    // Soft rounded-square outer glow halo matching the rune tile perimeter
+    const grad = ctx.createRadialGradient(64, 64, 18, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+    grad.addColorStop(0.58, 'rgba(255, 255, 255, 0.34)');
+    grad.addColorStop(0.82, 'rgba(255, 255, 255, 0.14)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.runeAuraTex = tex;
+    return tex;
   }
 
   private buildSwitchButton(

@@ -1299,9 +1299,12 @@ export class GameApp {
           const isCallingTotem =
             !isExecuting &&
             activeCallers.some((c) => c.track === track && c.slotIndex === idx);
+          const activeRune =
+            instr?.condition ?? (isSelected && this.pendingSignal ? this.pendingSignal : undefined);
           const classes = [
             'prog-slot',
             instr ? `is-occupied glossy-3d tile-${instr.action}` : 'is-empty',
+            activeRune ? `has-rune-${activeRune}` : '',
             isSelected ? 'is-selected' : '',
             isExecuting ? 'is-executing' : '',
             isCallingTotem ? 'is-calling-totem' : '',

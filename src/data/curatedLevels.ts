@@ -685,12 +685,86 @@ export const CURATED_LEVELS: LevelDef[] = [
   },
 
   // =========================================================================
-  // CHAPTER 4: Glowing Runes — Conditionals WITHOUT Recursion (7 Levels)
+  // CHAPTER 4: Glowing Runes — Conditionals WITHOUT Recursion (9 Levels)
   // =========================================================================
   {
     id: 'ch4-1',
     chapterId: 4,
     orderInChapter: 1,
+    title: {
+      en: 'Amber Corner',
+      es: 'Esquina Ámbar',
+    },
+    biome: 'autumn',
+    width: 5,
+    height: 7,
+    grid: makeGrid(
+      [
+        '~~~~~',
+        '~..G~',
+        '~.~~~',
+        '~.~~~',
+        '~.~~~',
+        '~.~~~',
+        '~~~~~',
+      ],
+      [
+        [1, 1, { signal: 'amber' }],
+      ],
+    ),
+    start: { x: 1, y: 5, dir: 0 },
+    bonusItem: { x: 2, y: 1 },
+    slotLimits: { main: 3, r1: 3, r2: 0 },
+    allowedActions: ['forward', 'right', 'call1'],
+    allowedSignals: ['amber'],
+    stars: { goldMaxBlocks: 6, silverMaxBlocks: 6 },
+    difficultyScore: 4.8,
+    tutorial: {
+      highlightPalette: 'amber',
+      en: 'Tap the Amber rune before Right so you only turn on the glowing Amber tile!',
+      es: '¡Toca la runa Ámbar antes de girar para doblar solo sobre la casilla Ámbar!',
+    },
+  },
+  {
+    id: 'ch4-2',
+    chapterId: 4,
+    orderInChapter: 2,
+    title: {
+      en: 'Amber Detour',
+      es: 'Desvío Ámbar',
+    },
+    biome: 'autumn',
+    width: 7,
+    height: 5,
+    grid: makeGrid(
+      [
+        '~~~~~~~',
+        '~.....~',
+        '~.~~~.~',
+        '~....G~',
+        '~~~~~~~',
+      ],
+      [
+        [1, 1, { signal: 'amber' }],
+        [5, 1, { signal: 'amber' }],
+      ],
+    ),
+    start: { x: 1, y: 3, dir: 0 },
+    bonusItem: { x: 3, y: 1 },
+    slotLimits: { main: 4, r1: 3, r2: 0 },
+    allowedActions: ['forward', 'right', 'call1'],
+    allowedSignals: ['amber'],
+    stars: { goldMaxBlocks: 7, silverMaxBlocks: 7 },
+    difficultyScore: 5.0,
+    tutorial: {
+      en: 'Go straight for the chest, or use two Amber turns up top to grab the gem!',
+      es: '¡Ve directo al cofre o usa dos giros Ámbar arriba para tomar la gema!',
+    },
+  },
+  {
+    id: 'ch4-3',
+    chapterId: 4,
+    orderInChapter: 3,
     title: {
       en: 'Amber Turns',
       es: 'Giros Ámbar',
@@ -718,17 +792,12 @@ export const CURATED_LEVELS: LevelDef[] = [
     allowedActions: ['forward', 'right', 'call1'],
     allowedSignals: ['amber'],
     stars: { goldMaxBlocks: 7, silverMaxBlocks: 7 },
-    difficultyScore: 5.0,
-    tutorial: {
-      highlightPalette: 'amber',
-      en: 'Add an Amber rune to a turn so it only runs on Amber tiles!',
-      es: '¡Pon una runa Ámbar en un giro para que solo actúe en casillas Ámbar!',
-    },
+    difficultyScore: 5.2,
   },
   {
-    id: 'ch4-2',
+    id: 'ch4-4',
     chapterId: 4,
-    orderInChapter: 2,
+    orderInChapter: 4,
     title: {
       en: 'Amber Crystal',
       es: 'Cristal Ámbar',
@@ -760,9 +829,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 5.2,
   },
   {
-    id: 'ch4-3',
+    id: 'ch4-5',
     chapterId: 4,
-    orderInChapter: 3,
+    orderInChapter: 5,
     title: {
       en: 'Amber & Coral',
       es: 'Ámbar y Coral',
@@ -798,9 +867,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     },
   },
   {
-    id: 'ch4-4',
+    id: 'ch4-6',
     chapterId: 4,
-    orderInChapter: 4,
+    orderInChapter: 6,
     title: {
       en: 'Rune Drawbridge',
       es: 'Puente de Runas',
@@ -834,9 +903,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 5.7,
   },
   {
-    id: 'ch4-5',
+    id: 'ch4-7',
     chapterId: 4,
-    orderInChapter: 5,
+    orderInChapter: 7,
     title: {
       en: 'Boulder Runes',
       es: 'Roca de Runas',
@@ -869,9 +938,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 5.9,
   },
   {
-    id: 'ch4-6',
+    id: 'ch4-8',
     chapterId: 4,
-    orderInChapter: 6,
+    orderInChapter: 8,
     title: {
       en: 'Rune Crossroads',
       es: 'Cruce de Runas',
@@ -902,9 +971,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 6.1,
   },
   {
-    id: 'ch4-7',
+    id: 'ch4-9',
     chapterId: 4,
-    orderInChapter: 7,
+    orderInChapter: 9,
     title: {
       en: 'Autumn Rune Finale',
       es: 'Final de Runas',
