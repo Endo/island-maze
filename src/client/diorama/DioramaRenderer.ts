@@ -2646,12 +2646,16 @@ export class DioramaRenderer implements IDioramaRenderer {
         safety++;
       }
 
+      // Keep South-East foreground distant features as low rocky reefs so tall landmarks never occlude the map
+      const safeKind: 'landmark' | 'rockReef' =
+        feat.kind === 'landmark' && ix > 0.6 && iz > 0.6 ? 'rockReef' : feat.kind;
+
       this.buildDistantSeaFeature(
         scenery,
         level.biome,
         ix,
         iz,
-        feat.kind,
+        safeKind,
         i,
         rng,
         lanternGlowGeo,
@@ -2729,7 +2733,28 @@ export class DioramaRenderer implements IDioramaRenderer {
       return false;
     };
 
-    // Compute solid center to classify North/West (back) vs South/East (front) edges
+    // Exact camera-ray occlusion guard:
+    // Angled camera looks from (+X, +Y, +Z) -> (-X, 0, -Z); Straight camera looks from (0, +Y, +Z) -> (0, 0, -Z).
+    // Any tall prop at (gx, gy) sitting South, East, or South-East of ANY playable tile (px, py)
+    // would sit in front of that tile and block the player's view (especially on L-shapes / U-shapes / spirals!).
+    const wouldOccludePlayableTile = (gx: number, gy: number): boolean => {
+      for (let py = 0; py < level.height; py++) {
+        for (let px = 0; px < level.width; px++) {
+          if (!isPlayable(px, py)) continue;
+          const dx = gx - px; // > 0 means scenery is East (+X) of playable tile
+          const dy = gy - py; // > 0 means scenery is South (+Z) of playable tile
+          if (dx < -0.6 || dy < -0.6) continue;
+          if (dx === 0 && dy === 0) return true;
+          // Angled 3D camera ray cone (+X, +Z)
+          if (dx <= 3.6 && dy <= 3.6 && Math.abs(dx - dy) <= 1.85) return true;
+          // Straight camera ray cone (+Z)
+          if (Math.abs(dx) <= 1.15 && dy > 0 && dy <= 3.6) return true;
+        }
+      }
+      return false;
+    };
+
+    // Compute solid center to classify lobe directions & orient landmarks toward the maze
     let sumX = 0;
     let sumZ = 0;
     for (const c of solidCoords) {
@@ -2777,8 +2802,8 @@ export class DioramaRenderer implements IDioramaRenderer {
         const cellAng = Math.atan2(wz - centerZ, wx - centerX);
         const lobe1 = Math.max(0, Math.cos(cellAng - lobeAng1));
         const lobe2 = Math.max(0, Math.cos(cellAng - lobeAng2));
-        // Camera looks from (+X, +Z) toward (-X, -Z), so North (-Z) & West (-X) are safe back edges for tall trees/cliffs
-        const isBackEdge = wz < centerZ - 0.1 || wx < centerX - 0.35;
+        // Only mark as safe back edge for tall trees/cliffs/landmarks if it NEVER occludes ANY playable tile!
+        const isBackEdge = !wouldOccludePlayableTile(gx, gy);
         const score = (ring === 1 ? 0.55 : 0.2) + Math.max(lobe1, lobe2 * 0.85) * 0.75 + rng() * 0.45;
 
         candidates.push({ gx, gy, wx, wz, ring, isBackEdge, score });
@@ -2903,9 +2928,16 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         } else if (useTallBackFeature) {
           const baseKey: WorldModelKey = rng() > 0.4 ? 'hillSingleA' : 'mountainBGrass';
-          addOnShelf(baseKey, 0, -0.04, 0, baseKey === 'mountainBGrass' ? 0.78 : 1.22);
+          addOnShelf(baseKey, 0, -0.04, 0, baseKey === 'mountainBGrass' ? 0.74 : 1.18);
           if (rng() < 0.72) {
-            addOnShelf('mapleTree', (rng() - 0.5) * 0.14, baseKey === 'mountainBGrass' ? 0.52 : 0.24, (rng() - 0.5) * 0.14, 0.24 + rng() * 0.08);
+            // Nudge wide maple canopy slightly away from the maze (-X, -Z) so leaves never overhang adjacent tiles
+            addOnShelf(
+              'mapleTree',
+              -0.14 + (rng() - 0.5) * 0.1,
+              baseKey === 'mountainBGrass' ? 0.48 : 0.24,
+              -0.14 + (rng() - 0.5) * 0.1,
+              0.19 + rng() * 0.05
+            );
           } else {
             addOnShelf('wallBroken', 0, 0.24, 0, 0.56);
             addOnShelf('barrel', -0.28, 0.24, 0.18, 0.85);
