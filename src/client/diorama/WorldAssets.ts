@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
 export type WorldModelKey =
   // Kenney Fantasy Town
@@ -56,7 +57,54 @@ export type WorldModelKey =
   | 'flower3Clump'
   | 'bushSmallFlowers'
   | 'grassSmall'
-  | 'mapleTree';
+  | 'mapleTree'
+  // Kenney Pirate Kit (Ch 7 Oasis palms/sand & Ch 9 Pirate Cove)
+  | 'palmBend'
+  | 'palmStraight'
+  | 'palmDetailedStraight'
+  | 'rocksSandA'
+  | 'rocksSandB'
+  | 'patchSandFoliage'
+  | 'shipPirateSmall'
+  | 'shipPirateMedium'
+  | 'shipWreck'
+  | 'boatRowSmall'
+  | 'pirateDock'
+  | 'pirateWatchTower'
+  | 'flagPirate'
+  | 'pirateBarrel'
+  | 'pirateCrate'
+  | 'pirateCannon'
+  // LowPoly Jungle Temple (Ch 8 Twin Totems Sanctuary)
+  | 'totemPole'
+  | 'stepPyramid'
+  | 'serpentStatue'
+  | 'stoneHead'
+  | 'templeGate'
+  | 'smallShrine'
+  | 'kaykitShrine'
+  | 'jadeCrystal'
+  | 'tikiTorch'
+  | 'bananaPlant'
+  | 'giantFern'
+  | 'giantLily'
+  | 'templePillar'
+  | 'templePillarBroken'
+  | 'explorerTent'
+  // Kenney Nature Kit + Crab + Autumn extras
+  | 'cactusShort'
+  | 'cactusTall'
+  | 'statueObelisk'
+  | 'statueRing'
+  | 'tentOpen'
+  | 'campfireStones'
+  | 'canoe'
+  | 'treeOakFall'
+  | 'treeDetailedFall'
+  | 'crab'
+  | 'autumnPine'
+  | 'stoneLamp'
+  | 'acorns';
 
 const MODEL_PATHS: Record<WorldModelKey, string> = {
   // Kenney
@@ -114,6 +162,53 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
   bushSmallFlowers: '/models/world/nature/Bush_Small_Flowers.gltf',
   grassSmall: '/models/world/nature/Grass_Small.gltf',
   mapleTree: '/models/world/nature/MapleTree_1.gltf',
+  // Kenney Pirate Kit
+  palmBend: '/models/world/pirate/palm-bend.glb',
+  palmStraight: '/models/world/pirate/palm-straight.glb',
+  palmDetailedStraight: '/models/world/pirate/palm-detailed-straight.glb',
+  rocksSandA: '/models/world/pirate/rocks-sand-a.glb',
+  rocksSandB: '/models/world/pirate/rocks-sand-b.glb',
+  patchSandFoliage: '/models/world/pirate/patch-sand-foliage.glb',
+  shipPirateSmall: '/models/world/pirate/ship-pirate-small.glb',
+  shipPirateMedium: '/models/world/pirate/ship-pirate-medium.glb',
+  shipWreck: '/models/world/pirate/ship-wreck.glb',
+  boatRowSmall: '/models/world/pirate/boat-row-small.glb',
+  pirateDock: '/models/world/pirate/structure-platform-dock.glb',
+  pirateWatchTower: '/models/world/pirate/tower-watch.glb',
+  flagPirate: '/models/world/pirate/flag-pirate.glb',
+  pirateBarrel: '/models/world/pirate/barrel.glb',
+  pirateCrate: '/models/world/pirate/crate.glb',
+  pirateCannon: '/models/world/pirate/cannon.glb',
+  // LowPoly Jungle Temple
+  totemPole: '/models/world/temple/totem_pole.glb',
+  stepPyramid: '/models/world/temple/step_pyramid.glb',
+  serpentStatue: '/models/world/temple/serpent_statue.glb',
+  stoneHead: '/models/world/temple/stone_head.glb',
+  templeGate: '/models/world/temple/temple_gate.glb',
+  smallShrine: '/models/world/temple/small_shrine.glb',
+  kaykitShrine: '/models/world/temple/kaykit-shrine.glb',
+  jadeCrystal: '/models/world/temple/jade_crystal.glb',
+  tikiTorch: '/models/world/temple/tiki_torch.glb',
+  bananaPlant: '/models/world/temple/banana_plant.glb',
+  giantFern: '/models/world/temple/giant_fern.glb',
+  giantLily: '/models/world/temple/giant_lily.glb',
+  templePillar: '/models/world/temple/pillar_standing.glb',
+  templePillarBroken: '/models/world/temple/pillar_broken.glb',
+  explorerTent: '/models/world/temple/explorer_tent.glb',
+  // Kenney Nature Kit + Crab + Autumn extras
+  cactusShort: '/models/world/nature-extra/cactus_short.glb',
+  cactusTall: '/models/world/nature-extra/cactus_tall.glb',
+  statueObelisk: '/models/world/nature-extra/statue_obelisk.glb',
+  statueRing: '/models/world/nature-extra/statue_ring.glb',
+  tentOpen: '/models/world/nature-extra/tent_detailedOpen.glb',
+  campfireStones: '/models/world/nature-extra/campfire_stones.glb',
+  canoe: '/models/world/nature-extra/canoe.glb',
+  treeOakFall: '/models/world/nature-extra/tree_oak_fall.glb',
+  treeDetailedFall: '/models/world/nature-extra/tree_detailed_fall.glb',
+  crab: '/models/world/nature-extra/crab.obj',
+  autumnPine: '/models/world/autumn-extra/autumn-pine.glb',
+  stoneLamp: '/models/world/autumn-extra/stone-lamp.glb',
+  acorns: '/models/world/autumn-extra/acorns.glb',
 };
 
 interface CachedTemplate {
@@ -124,6 +219,7 @@ interface CachedTemplate {
 
 class WorldAssetLibrary {
   private loader = new GLTFLoader();
+  private objLoader = new OBJLoader();
   private cache = new Map<WorldModelKey, CachedTemplate>();
   private preloadPromise: Promise<void> | null = null;
   private isLoaded = false;
@@ -135,8 +231,24 @@ class WorldAssetLibrary {
     this.preloadPromise = Promise.all(
       entries.map(async ([key, url]) => {
         try {
-          const gltf = await this.loader.loadAsync(url);
-          const raw = gltf.scene;
+          let raw: THREE.Object3D;
+          if (url.endsWith('.obj')) {
+            raw = await this.objLoader.loadAsync(url);
+            const crabMat = new THREE.MeshStandardMaterial({
+              color: 0xe85a38,
+              roughness: 0.58,
+              metalness: 0.06,
+              flatShading: true,
+            });
+            raw.traverse((obj) => {
+              if (obj instanceof THREE.Mesh) {
+                obj.material = crabMat;
+              }
+            });
+          } else {
+            const gltf = await this.loader.loadAsync(url);
+            raw = gltf.scene;
+          }
 
           raw.traverse((obj) => {
             if (obj instanceof THREE.Mesh) {

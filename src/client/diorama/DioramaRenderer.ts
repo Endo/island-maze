@@ -138,6 +138,20 @@ const BIOME_PALETTES: Record<BiomeTheme, BiomePalette> = {
     hemiSky: 0xe6eeff,
     hemiGround: 0x8998d6,
   },
+  pirate: {
+    sky: 0xcdf2ff,
+    fog: 0xcdf2ff,
+    waterDeep: 0x0a4b66,
+    waterMid: 0x167e9c,
+    waterCrest: 0x4ec4d4,
+    paver: 0xf4e1bc,
+    cliff: 0xb88052,
+    accent: 0x3eb469,
+    foam: 0xf2fbff,
+    sunColor: 0xfff3d4,
+    hemiSky: 0xedfaff,
+    hemiGround: 0xd9a875,
+  },
 };
 
 const CHANNEL_COLORS: Record<1 | 2, number> = {
@@ -3299,8 +3313,10 @@ export class DioramaRenderer implements IDioramaRenderer {
           if (rng() < 0.65) {
             addOnShelf(rng() > 0.5 ? 'hillSingleA' : 'hillSingleB', 0, -0.04, 0, 0.96 + rng() * 0.24);
             const lowTop: WorldModelKey = (
-              ['flower1Clump', 'grassSmall', 'rockSingleC', 'bushSmallFlowers', 'barrel'] as WorldModelKey[]
-            )[Math.floor(rng() * 5)];
+              level.biome === 'lagoon'
+                ? ['flower1Clump', 'grassSmall', 'rockSingleC', 'canoe', 'bushSmallFlowers']
+                : ['flower1Clump', 'campfireStones', 'rockSingleC', 'tentOpen', 'barrel']
+            )[Math.floor(rng() * 5)] as WorldModelKey;
             const s =
               lowTop === 'bushSmallFlowers'
                 ? 0.22
@@ -3308,8 +3324,10 @@ export class DioramaRenderer implements IDioramaRenderer {
                   ? 0.85
                   : lowTop === 'barrel'
                     ? 0.78
-                    : 0.36;
-            addOnShelf(lowTop, (rng() - 0.5) * 0.2, 0.22, (rng() - 0.5) * 0.2, s);
+                    : lowTop === 'tentOpen' || lowTop === 'campfireStones' || lowTop === 'canoe'
+                      ? 0.42
+                      : 0.36;
+            addOnShelf(lowTop, (rng() - 0.5) * 0.16, 0.22, (rng() - 0.5) * 0.16, s);
           } else {
             addOnShelf(rng() > 0.5 ? 'rockWide' : 'rockSmall', 0, -0.08, 0, 0.58 + rng() * 0.2, rng() * Math.PI * 2, palette.cliff);
             addOnShelf('grassSmall', 0.14, 0.2, 0.1, 0.32);
@@ -3323,16 +3341,21 @@ export class DioramaRenderer implements IDioramaRenderer {
             Math.floor(rng() * 3)
           ];
           addOnShelf(autLandmark, 0, 0.28, 0, autLandmark === 'wallDoorwayRound' ? 0.62 : 0.6, Math.atan2(centerX - px, centerZ - pz));
-          const l = addOnShelf('lantern', 0.36, 0.26, 0.2, 0.4);
+          const l = addOnShelf(rng() > 0.45 ? 'stoneLamp' : 'lantern', 0.36, 0.26, 0.2, 0.38);
           if (l) {
             const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
-            orb.position.set(0.36, 0.72, 0.2);
+            orb.position.set(0.36, 0.7, 0.2);
             group.add(orb);
           }
         } else if (useTallBackFeature) {
           const baseKey: WorldModelKey = rng() > 0.4 ? 'hillSingleA' : 'mountainBGrass';
           addOnShelf(baseKey, 0, -0.04, 0, baseKey === 'mountainBGrass' ? 0.74 : 1.18);
-          if (rng() < 0.72) {
+          const roll = rng();
+          if (roll < 0.34) {
+            addOnShelf('autumnPine', -0.1, baseKey === 'mountainBGrass' ? 0.46 : 0.24, -0.1, 0.44 + rng() * 0.12);
+          } else if (roll < 0.66) {
+            addOnShelf(rng() > 0.5 ? 'treeOakFall' : 'treeDetailedFall', -0.1, baseKey === 'mountainBGrass' ? 0.46 : 0.24, -0.1, 0.46 + rng() * 0.1);
+          } else if (roll < 0.84) {
             // Nudge wide maple canopy slightly away from the maze (-X, -Z) so leaves never overhang adjacent tiles
             addOnShelf(
               'mapleTree',
@@ -3346,12 +3369,85 @@ export class DioramaRenderer implements IDioramaRenderer {
             addOnShelf('barrel', -0.28, 0.24, 0.18, 0.85);
           }
         } else {
-          // Cohesive low autumn terrace with wildflowers & clustered boulders
+          // Cohesive low autumn terrace with wildflowers, acorns & stone lamps
           addOnShelf('hillSingleB', 0, -0.05, 0, 1.05 + rng() * 0.2);
-          addOnShelf('flower3Clump', 0.12, 0.22, 0.08, 0.42);
-          if (rng() < 0.55) {
-            addOnShelf('bushSmallFlowers', -0.24, 0.2, -0.1, 0.22);
+          addOnShelf(rng() > 0.5 ? 'flower3Clump' : 'acorns', 0.12, 0.22, 0.08, 0.34);
+          if (rng() < 0.45) {
+            addOnShelf(rng() > 0.5 ? 'bushSmallFlowers' : 'stoneLamp', -0.24, 0.22, -0.1, 0.28);
           }
+        }
+      } else if (level.biome === 'oasis') {
+        // Portal Oasis (Chapter 7): Golden sand rocks, bent palms, cacti, ancient obelisks & beach crabs!
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.6) {
+          landmarkPlaced = true;
+          addOnShelf('rocksSandA', 0, -0.04, 0, 0.92);
+          addOnShelf(rng() > 0.5 ? 'statueObelisk' : 'statueRing', 0, 0.22, 0, 0.62, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('palmBend', -0.34, 0.18, -0.18, 0.44);
+        } else if (useTallBackFeature) {
+          addOnShelf(rng() > 0.5 ? 'rocksSandA' : 'rocksSandB', 0, -0.05, 0, 0.82 + rng() * 0.18);
+          if (rng() < 0.65) {
+            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.1, 0.2, -0.1, 0.44 + rng() * 0.1);
+          } else {
+            addOnShelf(rng() > 0.5 ? 'cactusTall' : 'cactusShort', 0.05, 0.2, 0.05, 0.55);
+          }
+        } else {
+          // Low sunlit sandy shelf with crabs, cacti, and desert foliage (NEVER blocks tiles!)
+          addOnShelf('patchSandFoliage', 0, -0.02, 0, 0.88 + rng() * 0.16);
+          const roll = rng();
+          if (roll < 0.38) {
+            addOnShelf('crab', (rng() - 0.5) * 0.22, 0.14, (rng() - 0.5) * 0.22, 0.24, Math.atan2(centerX - px, centerZ - pz));
+          } else if (roll < 0.72) {
+            addOnShelf('cactusShort', 0.08, 0.12, 0.06, 0.44);
+          } else {
+            addOnShelf('rocksSandB', 0, 0.02, 0, 0.56);
+          }
+        }
+      } else if (level.biome === 'starlight') {
+        // Jungle Temple / Twin Totems Sanctuary (Chapter 8): Carved totems, serpent statues, tiki torches & jade crystals!
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.68) {
+          landmarkPlaced = true;
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24, rng() * Math.PI * 2, palette.cliff);
+          const templeLandmark: WorldModelKey = (['totemPole', 'serpentStatue', 'stoneHead', 'kaykitShrine'] as WorldModelKey[])[
+            Math.floor(rng() * 4)
+          ];
+          addOnShelf(templeLandmark, 0, 0.24, 0, templeLandmark === 'kaykitShrine' ? 0.56 : 0.48, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('tikiTorch', 0.34, 0.24, 0.2, 0.44);
+        } else if (useTallBackFeature) {
+          addOnShelf(rng() > 0.5 ? 'hillSingleA' : 'mountainC', 0, -0.04, 0, 0.92, rng() * Math.PI * 2, palette.cliff);
+          const prop: WorldModelKey = (['totemPole', 'templePillar', 'bananaPlant', 'smallShrine', 'explorerTent'] as WorldModelKey[])[
+            Math.floor(rng() * 5)
+          ];
+          addOnShelf(prop, -0.06, 0.24, -0.06, prop === 'explorerTent' ? 0.42 : 0.46);
+        } else {
+          // Low temple terrace with jade crystals, giant ferns, stone lamps & broken pillars
+          addOnShelf('hillSingleB', 0, -0.05, 0, 1.02 + rng() * 0.18, rng() * Math.PI * 2, palette.cliff);
+          const lowProp: WorldModelKey = (['jadeCrystal', 'giantFern', 'templePillarBroken', 'stoneLamp'] as WorldModelKey[])[
+            Math.floor(rng() * 4)
+          ];
+          addOnShelf(lowProp, 0.05, 0.22, 0.05, lowProp === 'giantFern' ? 0.4 : 0.36);
+        }
+      } else if (level.biome === 'pirate') {
+        // Pirate Cove (Chapter 9 — Twin Spirits): Wooden docks, pirate flags, barrels, crates, cannons & bent palms!
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
+          landmarkPlaced = true;
+          addOnShelf('rocksSandA', 0, -0.04, 0, 0.95);
+          addOnShelf(rng() > 0.5 ? 'pirateWatchTower' : 'pirateDock', 0, 0.2, 0, 0.42, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('flagPirate', 0.32, 0.22, 0.16, 0.52);
+        } else if (useTallBackFeature) {
+          addOnShelf(rng() > 0.5 ? 'rocksSandA' : 'rocksSandB', 0, -0.05, 0, 0.85 + rng() * 0.15);
+          if (rng() < 0.6) {
+            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.1, 0.2, -0.1, 0.44 + rng() * 0.1);
+          } else {
+            addOnShelf('flagPirate', 0, 0.2, 0, 0.5);
+            addOnShelf('pirateBarrel', 0.25, 0.2, 0.14, 0.55);
+          }
+        } else {
+          // Low pirate beach shelf with barrels, crates, cannons & crabs
+          addOnShelf('patchSandFoliage', 0, -0.02, 0, 0.9);
+          const pLow: WorldModelKey = (['pirateBarrel', 'pirateCrate', 'pirateCannon', 'crab'] as WorldModelKey[])[
+            Math.floor(rng() * 4)
+          ];
+          addOnShelf(pLow, 0.06, 0.14, 0.04, pLow === 'crab' ? 0.22 : 0.46, Math.atan2(centerX - px, centerZ - pz));
         }
       } else {
         // Crystal Ruins (Chapters 5 & 6): Lush, colorful multi-tiered sanctuary cliffs, vibrant crystal bouquets & ancient ruins!
@@ -3509,19 +3605,38 @@ export class DioramaRenderer implements IDioramaRenderer {
       addProp('rockSmall', -0.75, -0.12, 0.42, 0.48, rng() * Math.PI * 2, palette.cliff);
     } else if (biome === 'lagoon') {
       addProp('mountainBGrass', 0, -0.06, 0, 0.92 + rng() * 0.18);
-      addProp('wallDoorwayRound', -0.1, 0.38, 0.12, 0.64, Math.atan2(-ix, -iz));
+      addProp(index % 2 === 0 ? 'palmBend' : 'wallDoorwayRound', -0.1, 0.36, 0.12, 0.56, Math.atan2(-ix, -iz));
       addProp('waterlilyA', 0.95, 0.045, 0.45, 1.6);
       addProp('waterlilyB', -0.92, 0.045, -0.38, 1.5);
     } else if (biome === 'autumn') {
       addProp('hillSingleA', 0, -0.06, 0, 1.45);
-      addProp('mapleTree', -0.12, 0.28, -0.08, 0.32);
-      const lant = addProp('lantern', 0.42, 0.28, 0.2, 0.46);
+      addProp(index % 2 === 0 ? 'autumnPine' : 'treeOakFall', -0.12, 0.28, -0.08, 0.52);
+      const lant = addProp('stoneLamp', 0.42, 0.28, 0.2, 0.42);
       if (lant) {
         const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
-        orb.position.set(0.42, 0.8, 0.2);
+        orb.position.set(0.42, 0.76, 0.2);
         islet.add(orb);
       }
       addProp('barrel', -0.4, 0.26, 0.28, 0.9);
+    } else if (biome === 'oasis') {
+      addProp('rocksSandA', 0, -0.06, 0, 1.15);
+      addProp(index % 2 === 0 ? 'palmDetailedStraight' : 'statueObelisk', 0.08, 0.24, -0.06, 0.58, Math.atan2(-ix, -iz));
+      addProp('palmBend', -0.45, 0.2, 0.22, 0.48);
+      addProp('crab', 0.42, 0.22, 0.3, 0.24, Math.atan2(-ix, -iz));
+    } else if (biome === 'starlight') {
+      addProp('hillSingleA', 0, -0.06, 0, 1.38, rng() * Math.PI * 2, palette.cliff);
+      addProp(index % 2 === 0 ? 'stepPyramid' : 'templeGate', 0, 0.24, 0, 0.55, Math.atan2(-ix, -iz));
+      addProp('giantLily', 0.98, 0.04, 0.42, 0.65);
+      addProp('tikiTorch', -0.46, 0.24, 0.24, 0.44);
+    } else if (biome === 'pirate') {
+      // Iconic Pirate Ships moored offshore & weathered shipwrecks in the surrounding sea!
+      if (index % 2 === 0) {
+        addProp(rng() > 0.45 ? 'shipPirateMedium' : 'shipPirateSmall', 0, 0.04, 0, 0.42, Math.atan2(-ix, -iz) + 0.6);
+      } else {
+        addProp('rocksSandA', 0, -0.06, 0, 1.12);
+        addProp(rng() > 0.5 ? 'shipWreck' : 'pirateWatchTower', 0.1, 0.16, 0, 0.44, Math.atan2(-ix, -iz));
+        addProp('palmBend', -0.48, 0.18, 0.24, 0.46);
+      }
     } else {
       addProp('mountainC', 0, -0.08, 0, 0.92);
       addProp('towerBaseBlue', 0, 0.42, 0, 0.55);

@@ -93,8 +93,20 @@ export const CHAPTERS: ChapterDef[] = [
       es: 'Tótems Gemelos',
     },
     subtitle: {
-      en: 'Unlock Totem [2] to team up two magic tricks and guide twin spirits.',
-      es: 'Desbloquea el Tótem [2] para combinar dos trucos y guiar espíritus gemelos.',
+      en: 'Unlock Totem [2] to team up two magic tricks in the jungle temple.',
+      es: 'Desbloquea el Tótem [2] para combinar dos trucos en el templo.',
+    },
+  },
+  {
+    id: 9,
+    biome: 'pirate',
+    title: {
+      en: 'Pirate Cove',
+      es: 'Cala Pirata',
+    },
+    subtitle: {
+      en: 'Guide Twin Spirits in parallel across pirate decks and synchronized switches.',
+      es: 'Guía a dos Espíritus Gemelos en paralelo por islas y puentes piratas.',
     },
   },
 ];
