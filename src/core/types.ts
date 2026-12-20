@@ -105,12 +105,15 @@ export interface LevelDef {
   /** Allowed floor rune filter badges in palette for this level */
   allowedSignals: SignalColor[];
   /** Star thresholds:
-   * - If bonusItem exists: 1★ = Goal, 2★ = Goal + Bonus, 3★ = Goal + Bonus within goldMaxBlocks
-   * - If no bonusItem: 1★ = Goal, 2★ = Goal within silverMaxBlocks, 3★ = Goal within goldMaxBlocks
+   * - Scored purely by physical path efficiency walked (NOT instruction slot count!)
+   * - If bonusItem exists: 1★ = Goal, 2★ = Goal + Bonus with wasted moves, 3★ = Goal + Bonus on optimal path
+   * - If no bonusItem: 1★ = Goal, 2★ = Goal within optimal + 3 moves, 3★ = Goal on optimal path
    */
   stars: {
     goldMaxBlocks: number;
     silverMaxBlocks: number;
+    /** Optional physical tick allowance override when a puzzle mandates wall bumps (e.g. bump rails) */
+    goldMaxTicks?: number;
   };
   /** Auto-graded difficulty score D */
   difficultyScore?: number;

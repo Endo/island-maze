@@ -1,4 +1,5 @@
 import {
+  ActionKind,
   Direction,
   DynamicTileState,
   Instruction,
@@ -620,22 +621,85 @@ export function createInitialSnapshot(
   return toSnapshot(state, null, upcomingQueue);
 }
 
+const optimalTicksCache = new WeakMap<LevelDef, number>();
+
+/**
+ * Computes the exact minimum number of physical actions (forward / left / right)
+ * needed to win `level` (including collecting `bonusItem` if present), completely
+ * independent of instruction placement or Totem slot count.
+ */
+export function computeOptimalPathTicks(level: LevelDef): number {
+  const cached = optimalTicksCache.get(level);
+  if (cached !== undefined) return cached;
+
+  const startState = initMutableState(level);
+  startState.status = 'running';
+  const needBonus = Boolean(level.bonusItem);
+
+  const actions: ActionKind[] = [];
+  if (level.allowedActions.includes('forward')) actions.push('forward');
+  if (level.allowedActions.includes('left')) actions.push('left');
+  if (level.allowedActions.includes('right')) actions.push('right');
+  if (actions.length === 0) actions.push('forward');
+
+  const visited = new Set<string>();
+  visited.add(computeStateHash(startState));
+  const queue: MutableWorldState[] = [startState];
+  let head = 0;
+  let best = Infinity;
+  const maxNodes = 8000;
+
+  while (head < queue.length && visited.size < maxNodes) {
+    const cur = queue[head++];
+    if (cur.tick >= 64) continue;
+
+    for (const act of actions) {
+      const next = cloneWorldState(cur);
+      next.tick = cur.tick + 1;
+      executePhysicalStep(level, next, act);
+      if (next.status === 'failed_hazard') continue;
+      if (next.status === 'won') {
+        if (!needBonus || next.bonusCollected) {
+          best = next.tick;
+          optimalTicksCache.set(level, best);
+          return best;
+        }
+        continue;
+      }
+      const h = computeStateHash(next);
+      if (!visited.has(h)) {
+        visited.add(h);
+        queue.push(next);
+      }
+    }
+  }
+
+  const fallback = Number.isFinite(best) ? best : 999;
+  optimalTicksCache.set(level, fallback);
+  return fallback;
+}
+
 export function computeStarsEarned(
   level: LevelDef,
   finalStatus: RunStatus,
-  blocksUsed: number,
+  ticksExecuted: number,
   bonusCollected: boolean
 ): 0 | 1 | 2 | 3 {
   if (finalStatus !== 'won') return 0;
 
+  const optimalTicks = Math.max(
+    computeOptimalPathTicks(level),
+    level.stars.goldMaxTicks ?? 0
+  );
+
   if (level.bonusItem) {
     if (!bonusCollected) return 1;
-    if (blocksUsed <= level.stars.goldMaxBlocks) return 3;
+    if (ticksExecuted <= optimalTicks) return 3;
     return 2;
   }
 
-  if (blocksUsed <= level.stars.goldMaxBlocks) return 3;
-  if (blocksUsed <= level.stars.silverMaxBlocks) return 2;
+  if (ticksExecuted <= optimalTicks) return 3;
+  if (ticksExecuted <= optimalTicks + 3) return 2;
   return 1;
 }
 
@@ -749,7 +813,7 @@ export function simulateProgramInternal(
     finalStatus,
     ticksExecuted: state.tick,
     blocksUsed,
-    starsEarned: computeStarsEarned(level, finalStatus, blocksUsed, state.bonusCollected),
+    starsEarned: computeStarsEarned(level, finalStatus, state.tick, state.bonusCollected),
     bonusCollected: state.bonusCollected,
   };
 }

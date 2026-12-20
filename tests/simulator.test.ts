@@ -111,12 +111,22 @@ describe('simulator helpers & basic execution', () => {
     expect(res.finalStatus).toBe('won');
     expect(res.ticksExecuted).toBe(6);
     expect(res.blocksUsed).toBe(6);
-    expect(res.starsEarned).toBe(2); // 6 <= silverMaxBlocks (6), > goldMaxBlocks (5)
+    // Optimal physical path (6 ticks) earns 3 stars regardless of instruction block count!
+    expect(res.starsEarned).toBe(3);
 
-    // With higher goldMaxBlocks, awards 3 stars
-    const goldLevel = { ...level, stars: { goldMaxBlocks: 6, silverMaxBlocks: 7 } };
-    const goldRes = simulateProgram(goldLevel, prog);
-    expect(goldRes.starsEarned).toBe(3);
+    // Adding wasted physical moves (extra left + right turn = 8 ticks) drops to 2 stars
+    const inefficientProg = createEmptyProgram({ main: 10, r1: 0, r2: 0 });
+    inefficientProg.main = [
+      { action: 'left' },
+      { action: 'right' },
+      ...prog.main.slice(0, 6),
+      null,
+      null,
+    ];
+    const inefficientRes = simulateProgram(level, inefficientProg);
+    expect(inefficientRes.finalStatus).toBe('won');
+    expect(inefficientRes.ticksExecuted).toBe(8);
+    expect(inefficientRes.starsEarned).toBe(2);
   });
 
   it('scores 1, 2, and 3 stars correctly when bonusItem exists', () => {

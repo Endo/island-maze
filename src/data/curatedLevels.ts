@@ -1203,7 +1203,7 @@ export const CURATED_LEVELS: LevelDef[] = [
     slotLimits: { main: 1, r1: 5, r2: 0 },
     allowedActions: ['forward', 'left', 'right', 'call1'],
     allowedSignals: [],
-    stars: { goldMaxBlocks: 6, silverMaxBlocks: 7 },
+    stars: { goldMaxBlocks: 6, silverMaxBlocks: 7, goldMaxTicks: 14 },
     difficultyScore: 7.8,
     tutorial: {
       en: 'Low stone walls stop you safely—bump them to line up your repeating turns!',
@@ -1320,7 +1320,7 @@ export const CURATED_LEVELS: LevelDef[] = [
     slotLimits: { main: 2, r1: 4, r2: 0 },
     allowedActions: ['forward', 'left', 'right', 'call1'],
     allowedSignals: ['amber', 'coral'],
-    stars: { goldMaxBlocks: 4, silverMaxBlocks: 6 },
+    stars: { goldMaxBlocks: 4, silverMaxBlocks: 6, goldMaxTicks: 13 },
     difficultyScore: 8.6,
     tutorial: {
       en: 'Shifting runes flip color when you pass—your next visit takes a new path!',

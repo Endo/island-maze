@@ -52,6 +52,10 @@ describe('Curated & Daily Levels Verification', () => {
 
       if (!res.solution) continue;
       const sim = simulateProgram(level, res.solution);
+      expect(
+        sim.starsEarned,
+        `Level ${level.id} (${level.title.en}) canonical optimal solution (${sim.ticksExecuted} ticks) should earn 3 stars`
+      ).toBe(3);
       const snaps = sim.snapshots;
       const flatTiles = level.grid.flat();
 
