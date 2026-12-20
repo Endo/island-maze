@@ -1598,7 +1598,6 @@ export class GameApp {
     const allIds = this.allLevels.map((l) => l.id);
     const totalStars = this.storage.getTotalStars(allIds);
     const maxStars = allIds.length * 3;
-    const saveCount = this.storage.getSavedGames().length;
 
     return `
       <div class="modal-backdrop" data-action="close-modal-backdrop">
@@ -1611,49 +1610,49 @@ export class GameApp {
           </div>
           <div class="modal-body">
             <div class="menu-actions-stack">
-              <button type="button" class="menu-big-btn glossy-3d is-map" data-action="open-levels">
+              <button type="button" class="menu-big-btn glossy-3d is-primary" data-action="open-levels">
                 <span class="menu-btn-left">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
-                    <line x1="9" y1="3" x2="9" y2="18"/>
-                    <line x1="15" y1="6" x2="15" y2="21"/>
-                  </svg>
-                  <span>${escapeHtml(t.storyMap)}</span>
+                  <span class="menu-btn-icon" aria-hidden="true">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+                      <line x1="9" y1="3" x2="9" y2="18"/>
+                      <line x1="15" y1="6" x2="15" y2="21"/>
+                    </svg>
+                  </span>
+                  <span class="menu-btn-label">${escapeHtml(t.storyMap)}</span>
                 </span>
-                <span class="menu-btn-badge">★ ${totalStars}/${maxStars}</span>
+                <span class="menu-btn-badge is-stars">★ ${totalStars}/${maxStars}</span>
               </button>
 
-              <button type="button" class="menu-big-btn glossy-3d is-wardrobe" data-action="open-wardrobe">
+              <button type="button" class="menu-big-btn glossy-3d is-secondary" data-action="open-wardrobe">
                 <span class="menu-btn-left">
-                  ${renderSpeciesBadgeSvg(save.appearance, 28)}
-                  <span>${escapeHtml(t.customizeCharacter)}</span>
+                  <span class="menu-btn-icon is-avatar" aria-hidden="true">
+                    ${renderSpeciesBadgeSvg(save.appearance, 26)}
+                  </span>
+                  <span class="menu-btn-label">${escapeHtml(t.customizeCharacter)}</span>
                 </span>
                 <span class="menu-btn-badge">${escapeHtml(save.explorerName)}</span>
               </button>
 
-              <button type="button" class="menu-big-btn glossy-3d is-saves" data-action="open-saves">
+              <button type="button" class="menu-big-btn glossy-3d is-secondary" data-action="open-options">
                 <span class="menu-btn-left">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-                    <polyline points="17 21 17 13 7 13 7 21"/>
-                    <polyline points="7 3 7 8 15 8"/>
-                  </svg>
-                  <span>${escapeHtml(t.savedGames)}</span>
-                </span>
-                <span class="menu-btn-badge">${saveCount}</span>
-              </button>
-
-              <button type="button" class="menu-big-btn glossy-3d is-options" data-action="open-options">
-                <span class="menu-btn-left">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="3"/>
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-                  </svg>
-                  <span>${escapeHtml(t.options)}</span>
+                  <span class="menu-btn-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="3"/>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                  </span>
+                  <span class="menu-btn-label">${escapeHtml(t.options)}</span>
                 </span>
               </button>
 
-              <button type="button" class="menu-home-btn glossy-3d" data-action="go-start-screen">
+              <div class="menu-divider" aria-hidden="true"></div>
+
+              <button type="button" class="menu-home-btn" data-action="go-start-screen">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 10.5L12 3l9 7.5"/>
+                  <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>
+                </svg>
                 <span>${escapeHtml(t.homeScreen)}</span>
               </button>
             </div>
