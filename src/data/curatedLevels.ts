@@ -1293,6 +1293,43 @@ export const CURATED_LEVELS: LevelDef[] = [
     chapterId: 6,
     orderInChapter: 3,
     title: {
+      en: 'Shifting Stones',
+      es: 'Piedras Cambiantes',
+    },
+    biome: 'crystal',
+    width: 7,
+    height: 5,
+    grid: makeGrid(
+      [
+        '~~~~~~~',
+        '~~~...~',
+        '~~~.~G~',
+        '~...~~~',
+        '~~~~~~~',
+      ],
+      [
+        [3, 3, { signal: 'coral', autoFlipSignal: true }],
+        [3, 1, { signal: 'amber', autoFlipSignal: true }],
+        [5, 1, { signal: 'amber' }],
+      ],
+    ),
+    start: { x: 1, y: 3, dir: 1 },
+    bonusItem: { x: 3, y: 2 },
+    slotLimits: { main: 2, r1: 5, r2: 0 },
+    allowedActions: ['forward', 'left', 'right', 'call1'],
+    allowedSignals: ['amber', 'coral'],
+    stars: { goldMaxBlocks: 5, silverMaxBlocks: 7 },
+    difficultyScore: 8.4,
+    tutorial: {
+      en: 'Watch the dual-color glowing runes—they flip to their next color after you pass!',
+      es: 'Mira las runas de doble brillo: ¡cambian a su siguiente color al pasar!',
+    },
+  },
+  {
+    id: 'ch6-4',
+    chapterId: 6,
+    orderInChapter: 4,
+    title: {
       en: 'Shifting Memory Rune',
       es: 'Runa Cambiante',
     },
@@ -1328,9 +1365,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     },
   },
   {
-    id: 'ch6-4',
+    id: 'ch6-5',
     chapterId: 6,
-    orderInChapter: 4,
+    orderInChapter: 5,
     title: {
       en: 'Shimmering Portals',
       es: 'Portales Brillantes',
@@ -1365,9 +1402,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     },
   },
   {
-    id: 'ch6-5',
+    id: 'ch6-6',
     chapterId: 6,
-    orderInChapter: 5,
+    orderInChapter: 6,
     title: {
       en: 'Twin Portals',
       es: 'Portales Gemelos',
@@ -1405,9 +1442,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     },
   },
   {
-    id: 'ch6-6',
+    id: 'ch6-7',
     chapterId: 6,
-    orderInChapter: 6,
+    orderInChapter: 7,
     title: {
       en: 'Symmetric Spirits',
       es: 'Espíritus Simétricos',
@@ -1437,9 +1474,9 @@ export const CURATED_LEVELS: LevelDef[] = [
     },
   },
   {
-    id: 'ch6-7',
+    id: 'ch6-8',
     chapterId: 6,
-    orderInChapter: 7,
+    orderInChapter: 8,
     title: {
       en: 'Harmony of the Isles',
       es: 'Armonía de las Islas',

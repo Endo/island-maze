@@ -169,10 +169,32 @@ interface WallSlotAnchor {
   fallbackGroup: THREE.Group;
 }
 
+const SIGNAL_NEON_HEX: Record<SignalColor, number> = {
+  amber: 0xffb703,
+  coral: 0xff3b6b,
+  sky: 0x22b8ff,
+};
+
+function nextSignalColor(color?: SignalColor): SignalColor {
+  if (color === 'amber') return 'coral';
+  if (color === 'coral') return 'sky';
+  return 'amber';
+}
+
 interface SignalTileVisual {
   x: number;
   y: number;
+  autoFlip: boolean;
+  platePivot: THREE.Group;
   meshes: Record<SignalColor, THREE.Object3D>;
+  currentSignal?: SignalColor;
+  pendingSignal?: SignalColor;
+  flipAge: number;
+  ringMat?: THREE.ShaderMaterial;
+  sparks?: { mesh: THREE.Mesh; offset: number; colorIndex: 0 | 1 }[];
+  sparkMats?: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial];
+  burstMotes?: { mesh: THREE.Mesh; vx: number; vy: number; vz: number }[];
+  burstMat?: THREE.MeshBasicMaterial;
 }
 
 interface SwitchTileVisual {
@@ -881,13 +903,38 @@ export class DioramaRenderer implements IDioramaRenderer {
   public applySnapshot(snapshot: SimulationSnapshot, durationMs: number): void {
     this.gameStatus = snapshot.status;
 
-    // 1. Update floor signals immediately from dynamic state
+    // 1. Update floor signals (with 180-deg coin-flip + sparkle burst when a shifting rune flips!)
     for (const sig of this.signalTiles) {
       const dynSignal =
         snapshot.tileStates[sig.y]?.[sig.x]?.signal ??
         this.currentLevel?.grid[sig.y]?.[sig.x]?.signal;
-      for (const color of ['amber', 'coral', 'sky'] as SignalColor[]) {
-        sig.meshes[color].visible = dynSignal === color;
+
+      if (sig.autoFlip && durationMs > 0 && sig.currentSignal && dynSignal && dynSignal !== sig.currentSignal) {
+        sig.pendingSignal = dynSignal;
+        sig.flipAge = 0.001;
+        if (sig.burstMat) {
+          sig.burstMat.color.setHex(SIGNAL_NEON_HEX[dynSignal]);
+          sig.burstMat.opacity = 1.0;
+        }
+        if (sig.burstMotes) {
+          for (const m of sig.burstMotes) {
+            m.mesh.visible = true;
+            m.mesh.position.set(0, 0.05, 0);
+          }
+        }
+      } else {
+        sig.currentSignal = dynSignal;
+        sig.pendingSignal = undefined;
+        sig.flipAge = 0;
+        sig.platePivot.position.y = 0;
+        sig.platePivot.rotation.x = 0;
+        for (const color of ['amber', 'coral', 'sky'] as SignalColor[]) {
+          sig.meshes[color].visible = dynSignal === color;
+        }
+        if (sig.burstMotes) {
+          for (const m of sig.burstMotes) m.mesh.visible = false;
+        }
+        this.syncShiftingRingColors(sig, dynSignal);
       }
     }
 
@@ -1425,6 +1472,85 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.goalCrystals.push(chestGroup);
   }
 
+  private syncShiftingRingColors(sig: SignalTileVisual, current?: SignalColor): void {
+    if (!sig.autoFlip || !current) return;
+    const next = nextSignalColor(current);
+    const hexA = SIGNAL_NEON_HEX[current];
+    const hexB = SIGNAL_NEON_HEX[next];
+    if (sig.ringMat) {
+      (sig.ringMat.uniforms.uColorA.value as THREE.Color).setHex(hexA);
+      (sig.ringMat.uniforms.uColorB.value as THREE.Color).setHex(hexB);
+    }
+    if (sig.sparkMats) {
+      sig.sparkMats[0].color.setHex(hexA);
+      sig.sparkMats[1].color.setHex(hexB);
+    }
+  }
+
+  private createShiftingRingMaterial(): THREE.ShaderMaterial {
+    return this.trackMat(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uPhase: { value: 0 },
+          uColorA: { value: new THREE.Color(SIGNAL_NEON_HEX.amber) },
+          uColorB: { value: new THREE.Color(SIGNAL_NEON_HEX.coral) },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          precision highp float;
+          varying vec2 vUv;
+          uniform float uPhase;
+          uniform vec3 uColorA;
+          uniform vec3 uColorB;
+
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0;
+            // Rounded square SDF tracing the outer border of the rune plate
+            vec2 b = vec2(0.80, 0.80);
+            float r = 0.11;
+            vec2 q = abs(p) - b + vec2(r);
+            float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+
+            float d = abs(sdf);
+            float core = smoothstep(0.068, 0.016, d);
+            float halo = exp(-d * 14.0) * 0.72;
+            float ringMask = clamp(core + halo, 0.0, 1.0);
+            if (ringMask < 0.015) discard;
+
+            // Dual-color circulating energy streams chasing each other around the tile
+            float ang = atan(p.y, p.x);
+            float tA = fract((ang - uPhase) / 6.2831853);
+            float tB = fract((ang - uPhase + 3.14159265) / 6.2831853);
+
+            // Smooth blend between current color (A) and next color (B) halves
+            float wave = sin(ang - uPhase);
+            float blendB = smoothstep(-0.22, 0.22, wave);
+            vec3 baseCol = mix(uColorA, uColorB, blendB);
+
+            // White-hot leading energy heads orbiting on opposite sides
+            float headA = pow(smoothstep(0.62, 0.985, tA), 3.0) * (1.0 - smoothstep(0.985, 1.0, tA));
+            float headB = pow(smoothstep(0.62, 0.985, tB), 3.0) * (1.0 - smoothstep(0.985, 1.0, tB));
+            float hot = clamp(headA + headB, 0.0, 1.0);
+
+            vec3 col = mix(baseCol, vec3(1.0, 1.0, 1.0), hot * 0.78 * core);
+            col += baseCol * (0.35 + hot * 0.55) * core;
+
+            float alpha = clamp(core * (0.94 + hot * 0.06) + halo * (0.58 + hot * 0.35), 0.0, 1.0);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      })
+    );
+  }
+
   private buildSignalRune(
     x: number,
     y: number,
@@ -1442,21 +1568,58 @@ export class DioramaRenderer implements IDioramaRenderer {
       holder.position.set(wx, 0.012, wz);
     }
 
-    // Slim golden outer frame ONLY for shifting memory runes (no dark border on normal runes!)
+    const platePivot = new THREE.Group();
+    holder.add(platePivot);
+
+    // Option A: Dual-color orbiting neon energy ring + orbiting corner sparks + flip burst motes
+    let ringMat: THREE.ShaderMaterial | undefined;
+    let sparks: { mesh: THREE.Mesh; offset: number; colorIndex: 0 | 1 }[] | undefined;
+    let sparkMats: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial] | undefined;
+    let burstMotes: { mesh: THREE.Mesh; vx: number; vy: number; vz: number }[] | undefined;
+    let burstMat: THREE.MeshBasicMaterial | undefined;
+
     if (autoFlip) {
-      const bezelGeo = this.trackGeo(new RoundedBoxGeometry(0.79, 0.018, 0.79, 2, 0.008));
-      const bezelMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xf6d57a,
-          emissive: 0xffd166,
-          emissiveIntensity: 0.34,
-          roughness: 0.35,
-          metalness: 0.25,
-        })
+      const ringGeo = this.trackGeo(new THREE.PlaneGeometry(0.94, 0.94));
+      ringGeo.rotateX(-Math.PI / 2);
+      ringMat = this.createShiftingRingMaterial();
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.position.y = 0.022;
+      ringMesh.renderOrder = 4;
+      holder.add(ringMesh);
+
+      const sparkGeo = this.trackGeo(new THREE.OctahedronGeometry(0.032, 0));
+      const matA = this.trackMat(
+        new THREE.MeshBasicMaterial({ color: SIGNAL_NEON_HEX.amber, transparent: true, opacity: 0.95 })
       );
-      const bezel = new THREE.Mesh(bezelGeo, bezelMat);
-      bezel.receiveShadow = true;
-      holder.add(bezel);
+      const matB = this.trackMat(
+        new THREE.MeshBasicMaterial({ color: SIGNAL_NEON_HEX.coral, transparent: true, opacity: 0.95 })
+      );
+      sparkMats = [matA, matB];
+      sparks = [0, 1, 2, 3].map((idx) => {
+        const colorIndex = (idx % 2) as 0 | 1;
+        const mesh = new THREE.Mesh(sparkGeo, colorIndex === 0 ? matA : matB);
+        mesh.position.y = 0.055;
+        holder.add(mesh);
+        return { mesh, offset: (idx * Math.PI) / 2, colorIndex };
+      });
+
+      const burstGeo = this.trackGeo(new THREE.OctahedronGeometry(0.036, 0));
+      burstMat = this.trackMat(
+        new THREE.MeshBasicMaterial({ color: SIGNAL_NEON_HEX.coral, transparent: true, opacity: 0 })
+      );
+      burstMotes = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        const m = new THREE.Mesh(burstGeo, burstMat);
+        m.visible = false;
+        holder.add(m);
+        burstMotes.push({
+          mesh: m,
+          vx: Math.cos(a) * 1.15,
+          vy: 1.45 + (i % 2) * 0.35,
+          vz: Math.sin(a) * 1.15,
+        });
+      }
     }
 
     const plateGeo = this.trackGeo(new THREE.PlaneGeometry(0.73, 0.73));
@@ -1481,6 +1644,7 @@ export class DioramaRenderer implements IDioramaRenderer {
           emissiveIntensity: 0.78,
           roughness: 0.42,
           metalness: 0.04,
+          side: THREE.DoubleSide,
         })
       );
       const mesh = new THREE.Mesh(plateGeo, mat);
@@ -1495,7 +1659,7 @@ export class DioramaRenderer implements IDioramaRenderer {
             map: auraTex,
             color: runeAuraColors[color],
             transparent: true,
-            opacity: 0.48,
+            opacity: autoFlip ? 0.3 : 0.48,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           })
@@ -1511,9 +1675,9 @@ export class DioramaRenderer implements IDioramaRenderer {
     const amberGroup = makeNorseRunePlate('amber');
     const coralGroup = makeNorseRunePlate('coral');
     const skyGroup = makeNorseRunePlate('sky');
-    holder.add(amberGroup);
-    holder.add(coralGroup);
-    holder.add(skyGroup);
+    platePivot.add(amberGroup);
+    platePivot.add(coralGroup);
+    platePivot.add(skyGroup);
 
     if (parentBridgeGroup) {
       parentBridgeGroup.add(holder);
@@ -1523,11 +1687,19 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.signalTiles.push({
       x,
       y,
+      autoFlip,
+      platePivot,
       meshes: {
         amber: amberGroup,
         coral: coralGroup,
         sky: skyGroup,
       },
+      flipAge: 0,
+      ringMat,
+      sparks,
+      sparkMats,
+      burstMotes,
+      burstMat,
     });
   }
 
@@ -4445,6 +4617,61 @@ export class DioramaRenderer implements IDioramaRenderer {
         bTile.springGroup.scale.set(1 - osc * 0.12, 1 + osc * 0.42, 1 - osc * 0.12);
       } else {
         bTile.springGroup.scale.set(1, 1, 1);
+      }
+    }
+
+    // 9b. Shifting runes: dual-color orbiting neon energy ring + orbiting sparks + 180-deg coin-flip
+    const shiftPhase = (this.clockTime * 2.4) % (Math.PI * 2);
+    for (const sig of this.signalTiles) {
+      if (!sig.autoFlip) continue;
+      if (sig.ringMat) {
+        sig.ringMat.uniforms.uPhase.value = shiftPhase;
+      }
+      if (sig.sparks) {
+        for (const sp of sig.sparks) {
+          const a = shiftPhase + sp.offset;
+          const c = Math.cos(a);
+          const s = Math.sin(a);
+          // Project angle onto a rounded square perimeter (half-extent 0.44)
+          const m = Math.max(Math.abs(c), Math.abs(s), 0.001);
+          const sx = (c / m) * 0.43;
+          const sz = (s / m) * 0.43;
+          sp.mesh.position.set(sx, 0.055 + Math.sin(this.clockTime * 5 + sp.offset) * 0.015, sz);
+          sp.mesh.rotation.y = this.clockTime * 3.5 + sp.offset;
+        }
+      }
+      if (sig.flipAge > 0) {
+        sig.flipAge += dt;
+        const dur = 0.36;
+        const p = Math.min(1, sig.flipAge / dur);
+        // Hop upward and flip 180 deg like a stone coin; swap rune color at midpoint
+        sig.platePivot.position.y = Math.sin(p * Math.PI) * 0.24;
+        sig.platePivot.rotation.x = p < 0.5 ? p * Math.PI : (p - 1.0) * Math.PI;
+        if (p >= 0.5 && sig.pendingSignal) {
+          sig.currentSignal = sig.pendingSignal;
+          sig.pendingSignal = undefined;
+          for (const color of ['amber', 'coral', 'sky'] as SignalColor[]) {
+            sig.meshes[color].visible = sig.currentSignal === color;
+          }
+          this.syncShiftingRingColors(sig, sig.currentSignal);
+        }
+        if (sig.burstMotes && sig.burstMat) {
+          sig.burstMat.opacity = Math.max(0, 1 - p * 1.15);
+          for (const bm of sig.burstMotes) {
+            const by = 0.05 + bm.vy * sig.flipAge - 0.5 * 6.5 * sig.flipAge * sig.flipAge;
+            bm.mesh.position.set(bm.vx * sig.flipAge, Math.max(0.02, by), bm.vz * sig.flipAge);
+            bm.mesh.rotation.y = sig.flipAge * 6;
+            bm.mesh.visible = p < 0.92;
+          }
+        }
+        if (p >= 1) {
+          sig.flipAge = 0;
+          sig.platePivot.position.y = 0;
+          sig.platePivot.rotation.x = 0;
+          if (sig.burstMotes) {
+            for (const bm of sig.burstMotes) bm.mesh.visible = false;
+          }
+        }
       }
     }
 
