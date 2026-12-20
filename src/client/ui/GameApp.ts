@@ -1334,8 +1334,13 @@ export class GameApp {
             inner = `<span class="slot-plus-cue">+</span>`;
           }
 
+          const neonRing = activeRune
+            ? `<span class="slot-rune-neon" aria-hidden="true"></span>`
+            : '';
+
           return `
             <div class="${classes}" data-track="${track}" data-slot-index="${idx}" role="button" tabindex="0" aria-label="${escapeHtml(t.tracks[track])} ${idx + 1}">
+              ${neonRing}
               ${inner}
             </div>
           `;
