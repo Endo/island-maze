@@ -1126,8 +1126,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     chapterId: 5,
     orderInChapter: 5,
     title: {
-      en: 'Mossy Crossing',
-      es: 'Cruce Musgoso',
+      en: 'Cracked Crossing',
+      es: 'Cruce Agrietado',
     },
     biome: 'crystal',
     width: 6,
@@ -1147,8 +1147,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 7 },
     difficultyScore: 7.3,
     tutorial: {
-      en: 'Mossy stones sink behind you—you cannot backtrack across them!',
-      es: '¡Las piedras musgosas se hunden detrás de ti—no puedes volver por ellas!',
+      en: 'Cracked stones shatter behind you—you cannot backtrack across them!',
+      es: '¡Las piedras agrietadas se rompen al pasar—no puedes volver por ellas!',
     },
   },
   {

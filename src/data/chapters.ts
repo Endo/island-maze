@@ -57,8 +57,8 @@ export const CHAPTERS: ChapterDef[] = [
       es: 'Ecos Infinitos',
     },
     subtitle: {
-      en: 'Echo Totem [1] inside itself across mossy stones and bump rails.',
-      es: 'Encadena el Tótem [1] dentro de sí mismo sobre musgo y bordes guía.',
+      en: 'Echo Totem [1] inside itself across cracked stones and bump rails.',
+      es: 'Encadena el Tótem [1] dentro de sí mismo sobre piedras agrietadas y bordes guía.',
     },
   },
   {

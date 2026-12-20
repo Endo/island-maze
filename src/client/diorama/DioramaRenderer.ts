@@ -198,14 +198,38 @@ interface BridgeTileVisual {
   delayRemaining: number;
 }
 
+interface CrumbleChunkVisual {
+  mesh: THREE.Mesh;
+  baseX: number;
+  baseZ: number;
+  vx: number;
+  vz: number;
+  rotSpeedX: number;
+  rotSpeedZ: number;
+}
+
+interface CrumbleDropletVisual {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
 interface CrumbleTileVisual {
   x: number;
   y: number;
+  wx: number;
+  wz: number;
   group: THREE.Group;
-  materials: THREE.MeshStandardMaterial[];
+  supportMesh: THREE.Mesh;
+  chunks: CrumbleChunkVisual[];
+  splashRing: THREE.Mesh;
+  splashRingMat: THREE.MeshBasicMaterial;
+  droplets: CrumbleDropletVisual[];
+  dropletMat: THREE.MeshBasicMaterial;
   crumbled: boolean;
-  currentY: number;
-  currentScale: number;
+  occupied: boolean;
+  collapseAge: number;
 }
 
 interface BounceTileVisual {
@@ -382,6 +406,7 @@ export class DioramaRenderer implements IDioramaRenderer {
   private runeTextures: Partial<Record<SignalColor, THREE.CanvasTexture>> = {};
   private runeEmissiveTextures: Partial<Record<SignalColor, THREE.CanvasTexture>> = {};
   private runeAuraTex: THREE.CanvasTexture | null = null;
+  private crumbleStoneTex: THREE.CanvasTexture | null = null;
 
   // Animation state
   private transitionElapsed = 1;
@@ -754,8 +779,8 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
 
-        // Shoreline foam around solid non-water, non-bridge tiles adjacent to water/bridge/edge
-        if (tile.bridgeChannel === undefined) {
+        // Shoreline foam around solid permanent tiles adjacent to water/bridge/crumble/edge
+        if (tile.bridgeChannel === undefined && tile.kind !== 'crumble') {
           this.addShorelineFoam(level, x, y, wx, wz, foamEdgeGeo, foamCornerGeo);
         }
 
@@ -888,18 +913,56 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 3. Update crumble tiles
+    // 3. Update cracked/crumble tiles (tremble when stood on, shatter + splash when collapsing!)
     for (const crumble of this.crumbleTiles) {
       const crumbled = Boolean(snapshot.tileStates[crumble.y]?.[crumble.x]?.crumbled);
+      const occupied =
+        (snapshot.player.alive && snapshot.player.x === crumble.x && snapshot.player.y === crumble.y) ||
+        (snapshot.twin !== undefined &&
+          snapshot.twin.alive &&
+          snapshot.twin.x === crumble.x &&
+          snapshot.twin.y === crumble.y);
+      const justCrumbled = crumbled && !crumble.crumbled;
       crumble.crumbled = crumbled;
+      crumble.occupied = occupied;
+
       if (durationMs <= 0) {
-        crumble.currentY = crumbled ? -0.68 : 0;
-        crumble.currentScale = crumbled ? 0.65 : 1;
-        crumble.group.position.y = crumble.currentY;
-        crumble.group.scale.setScalar(crumble.currentScale);
+        crumble.collapseAge = crumbled ? 1 : 0;
+        crumble.group.position.set(crumble.wx, 0, crumble.wz);
         crumble.group.visible = !crumbled;
-      } else if (!crumbled) {
+        crumble.supportMesh.visible = !crumbled;
+        crumble.supportMesh.position.y = -0.36;
+        crumble.splashRing.visible = false;
+        for (const ch of crumble.chunks) {
+          ch.mesh.position.set(ch.baseX, -0.12, ch.baseZ);
+          ch.mesh.rotation.set(0, 0, 0);
+          ch.mesh.visible = !crumbled;
+        }
+        for (const dr of crumble.droplets) {
+          dr.mesh.visible = false;
+        }
+      } else if (justCrumbled) {
+        crumble.collapseAge = 0.001;
         crumble.group.visible = true;
+        crumble.splashRing.visible = true;
+        for (const dr of crumble.droplets) {
+          dr.mesh.position.set(0, -0.14, 0);
+          dr.mesh.visible = true;
+        }
+      } else if (!crumbled) {
+        crumble.collapseAge = 0;
+        crumble.group.visible = true;
+        crumble.supportMesh.visible = true;
+        crumble.supportMesh.position.y = -0.36;
+        crumble.splashRing.visible = false;
+        for (const ch of crumble.chunks) {
+          ch.mesh.position.set(ch.baseX, -0.12, ch.baseZ);
+          ch.mesh.rotation.set(0, 0, 0);
+          ch.mesh.visible = true;
+        }
+        for (const dr of crumble.droplets) {
+          dr.mesh.visible = false;
+        }
       }
     }
 
@@ -1049,6 +1112,10 @@ export class DioramaRenderer implements IDioramaRenderer {
     if (this.runeAuraTex) {
       this.runeAuraTex.dispose();
       this.runeAuraTex = null;
+    }
+    if (this.crumbleStoneTex) {
+      this.crumbleStoneTex.dispose();
+      this.crumbleStoneTex = null;
     }
 
     this.renderer.dispose();
@@ -1917,66 +1984,202 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.bounceTiles.push({ x, y, springGroup, bouncePulse: 0 });
   }
 
+  private getOrCreateCrumbleStoneTexture(): THREE.CanvasTexture | null {
+    if (this.crumbleStoneTex) return this.crumbleStoneTex;
+    if (typeof document === 'undefined') return null;
+
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+
+    const rng = makeSeededRng(99173);
+
+    // Pale weathered fragile limestone base (distinct from warm healthy sandstone pavers!)
+    ctx.fillStyle = '#ddd6ca';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle dusty stone grain & chips
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * 256;
+      const y = rng() * 256;
+      const r = 1 + rng() * 2.6;
+      ctx.fillStyle =
+        rng() > 0.45
+          ? `rgba(74, 66, 58, ${0.10 + rng() * 0.14})`
+          : `rgba(255, 252, 245, ${0.12 + rng() * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Chiseled outer edge
+    ctx.strokeStyle = 'rgba(64, 54, 44, 0.42)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 248, 248);
+
+    // Deep spiderweb fractures radiating from center to all 4 edges (unmistakably about to break!)
+    const drawFault = (pts: [number, number][], width: number) => {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      // Bright chipped stone rim beside the deep crack
+      ctx.strokeStyle = 'rgba(255, 252, 244, 0.72)';
+      ctx.lineWidth = width + 3.2;
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px + 2, py + 2) : ctx.lineTo(px + 2, py + 2)));
+      ctx.stroke();
+
+      // Deep shadowed chasm fissure
+      ctx.strokeStyle = '#3b332b';
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // Main jagged cross-fractures
+    drawFault([[128, 128], [94, 98], [58, 74], [22, 34]], 6.5);
+    drawFault([[128, 128], [166, 94], [202, 70], [238, 28]], 6.0);
+    drawFault([[128, 128], [158, 166], [192, 198], [236, 232]], 6.5);
+    drawFault([[128, 128], [88, 162], [54, 194], [18, 238]], 5.8);
+    // Secondary spiderweb branches
+    drawFault([[94, 98], [108, 48], [122, 12]], 4.0);
+    drawFault([[166, 94], [218, 118], [248, 134]], 3.8);
+    drawFault([[158, 166], [136, 214], [124, 248]], 4.0);
+    drawFault([[88, 162], [44, 142], [10, 130]], 3.6);
+
+    // Chipped center stress pit
+    ctx.fillStyle = '#2d2620';
+    ctx.beginPath();
+    ctx.arc(128, 128, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.crumbleStoneTex = tex;
+    return tex;
+  }
+
   private buildCrumbleTile(
     x: number,
     y: number,
     wx: number,
     wz: number,
-    paverGeo: THREE.BufferGeometry
+    _paverGeo: THREE.BufferGeometry
   ): void {
     const group = new THREE.Group();
     group.position.set(wx, 0, wz);
 
+    const crackTex = this.getOrCreateCrumbleStoneTexture();
     const stoneMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.85 })
+      new THREE.MeshStandardMaterial({
+        color: 0xe6ded2,
+        map: crackTex ?? undefined,
+        bumpMap: crackTex ?? undefined,
+        bumpScale: 0.065,
+        roughness: 0.86,
+      })
     );
     const supportMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xa89b8c, roughness: 0.9 })
-    );
-    const crackMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x5c5346, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({ color: 0x8f8376, roughness: 0.92 })
     );
 
-    const supportGeo = this.trackGeo(new THREE.BoxGeometry(0.88, 0.44, 0.88));
-    const support = new THREE.Mesh(supportGeo, supportMat);
-    support.position.y = -0.36;
-    support.castShadow = true;
-    support.receiveShadow = true;
-    group.add(support);
+    // Cracked pillar support underneath (collapses fast into the water!)
+    const supportGeo = this.trackGeo(new THREE.BoxGeometry(0.84, 0.44, 0.84));
+    const supportMesh = new THREE.Mesh(supportGeo, supportMat);
+    supportMesh.position.y = -0.36;
+    supportMesh.castShadow = true;
+    supportMesh.receiveShadow = true;
+    group.add(supportMesh);
 
-    const topPaver = new THREE.Mesh(paverGeo, stoneMat);
-    topPaver.position.y = -0.12;
-    topPaver.castShadow = true;
-    topPaver.receiveShadow = true;
-    group.add(topPaver);
+    // 4 pre-fractured stone quadrant chunks separated by crisp dark fracture seams!
+    // When triggered, all 4 chunks shatter outward, tilt, and tumble into the sea!
+    const chunkGeo = this.trackGeo(new RoundedBoxGeometry(0.445, 0.23, 0.445, 2, 0.024));
+    const chunkDefs = [
+      { bx: -0.235, bz: -0.235, vx: -0.95, vz: -0.88, rx: -3.4, rz: 3.1 },
+      { bx: 0.235, bz: -0.235, vx: 0.92, vz: -0.95, rx: -3.2, rz: -3.5 },
+      { bx: -0.235, bz: 0.235, vx: -0.88, vz: 0.96, rx: 3.5, rz: 3.0 },
+      { bx: 0.235, bz: 0.235, vx: 0.96, vz: 0.90, rx: 3.1, rz: -3.4 },
+    ];
+    const chunks: CrumbleChunkVisual[] = [];
+    for (const def of chunkDefs) {
+      const m = new THREE.Mesh(chunkGeo, stoneMat);
+      m.position.set(def.bx, -0.12, def.bz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+      chunks.push({
+        mesh: m,
+        baseX: def.bx,
+        baseZ: def.bz,
+        vx: def.vx,
+        vz: def.vz,
+        rotSpeedX: def.rx,
+        rotSpeedZ: def.rz,
+      });
+    }
 
-    // Visible fracture lines + mossy warning patch
-    const crackGeo = this.trackGeo(new THREE.BoxGeometry(0.64, 0.014, 0.04));
-    const crack1 = new THREE.Mesh(crackGeo, crackMat);
-    crack1.position.set(0, 0.004, 0);
-    crack1.rotation.y = 0.55;
-    group.add(crack1);
+    // Expanding water splash ring at sea level (y = -0.155) when the shattered stone hits the water
+    const splashRingGeo = this.trackGeo(new THREE.RingGeometry(0.24, 0.36, 24));
+    splashRingGeo.rotateX(-Math.PI / 2);
+    const splashRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xe6fbff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const splashRing = new THREE.Mesh(splashRingGeo, splashRingMat);
+    splashRing.position.y = -0.155;
+    splashRing.visible = false;
+    group.add(splashRing);
 
-    const crack2 = new THREE.Mesh(crackGeo, crackMat);
-    crack2.position.set(0.06, 0.004, -0.05);
-    crack2.rotation.y = -0.85;
-    crack2.scale.x = 0.72;
-    group.add(crack2);
-
-    const mossGeo = this.trackGeo(new RoundedBoxGeometry(0.24, 0.025, 0.22, 1, 0.01));
-    const moss = new THREE.Mesh(mossGeo, this.accentMat);
-    moss.position.set(-0.24, 0.01, 0.24);
-    group.add(moss);
+    // 6 water-foam & stone-debris droplets arcing upward on collapse
+    const dropletGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.055, 0));
+    const dropletMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xeaf9ff,
+        transparent: true,
+        opacity: 0.9,
+      })
+    );
+    const droplets: CrumbleDropletVisual[] = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.35;
+      const spd = 0.85 + (i % 3) * 0.26;
+      const dm = new THREE.Mesh(dropletGeo, dropletMat);
+      dm.visible = false;
+      group.add(dm);
+      droplets.push({
+        mesh: dm,
+        vx: Math.cos(ang) * spd,
+        vy: 1.75 + (i % 2) * 0.45,
+        vz: Math.sin(ang) * spd,
+      });
+    }
 
     this.worldGroup.add(group);
     this.crumbleTiles.push({
       x,
       y,
+      wx,
+      wz,
       group,
-      materials: [stoneMat, supportMat, crackMat],
+      supportMesh,
+      chunks,
+      splashRing,
+      splashRingMat,
+      droplets,
+      dropletMat,
       crumbled: false,
-      currentY: 0,
-      currentScale: 1,
+      occupied: false,
+      collapseAge: 0,
     });
   }
 
@@ -4182,16 +4385,55 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 8. Crumble tiles sink / restore
+    // 8. Cracked stones: nervous micro-tremble when stood on; brief dramatic shatter + splash on collapse!
     for (const crumble of this.crumbleTiles) {
-      const targetY = crumble.crumbled ? -0.68 : 0;
-      const targetS = crumble.crumbled ? 0.65 : 1;
-      crumble.currentY += (targetY - crumble.currentY) * envLerp;
-      crumble.currentScale += (targetS - crumble.currentScale) * envLerp;
-      crumble.group.position.y = crumble.currentY;
-      crumble.group.scale.setScalar(crumble.currentScale);
-      if (crumble.crumbled && crumble.currentY < -0.62) {
-        crumble.group.visible = false;
+      if (!crumble.crumbled) {
+        if (crumble.occupied) {
+          const wobX = Math.sin(this.clockTime * 38) * 0.014;
+          const wobZ = Math.cos(this.clockTime * 44) * 0.014;
+          crumble.group.position.set(crumble.wx + wobX, -0.012, crumble.wz + wobZ);
+        } else {
+          crumble.group.position.set(crumble.wx, 0, crumble.wz);
+        }
+        continue;
+      }
+
+      if (crumble.collapseAge > 0 && crumble.collapseAge < 0.56) {
+        crumble.collapseAge += dt;
+        const a = crumble.collapseAge;
+        const p = Math.min(1, a / 0.54);
+
+        // Support drops rapidly beneath the sea
+        crumble.supportMesh.position.y = -0.36 - a * a * 4.8;
+        if (a > 0.26) crumble.supportMesh.visible = false;
+
+        // 4 stone quadrant chunks break apart, tilt outward, and tumble into the water
+        for (const ch of crumble.chunks) {
+          ch.mesh.position.set(
+            ch.baseX + ch.vx * a * 0.48,
+            -0.12 - 0.5 * 8.8 * a * a,
+            ch.baseZ + ch.vz * a * 0.48
+          );
+          ch.mesh.rotation.set(ch.rotSpeedX * a, 0, ch.rotSpeedZ * a);
+          if (ch.mesh.position.y < -0.58) ch.mesh.visible = false;
+        }
+
+        // Expanding water splash ring right on the sea surface
+        const ringScale = 0.35 + p * 1.85;
+        crumble.splashRing.scale.set(ringScale, ringScale, 1);
+        crumble.splashRingMat.opacity = Math.max(0, (1 - p) * 0.85);
+
+        // 6 water-foam droplets arching up and splashing back down
+        crumble.dropletMat.opacity = Math.max(0, 1 - p * 1.15);
+        for (const dr of crumble.droplets) {
+          const dy = -0.14 + dr.vy * a - 0.5 * 9.6 * a * a;
+          dr.mesh.position.set(dr.vx * a, dy, dr.vz * a);
+          dr.mesh.visible = dy > -0.22 && p < 0.92;
+        }
+
+        if (a >= 0.54) {
+          crumble.group.visible = false;
+        }
       }
     }
 
