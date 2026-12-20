@@ -211,6 +211,132 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
   acorns: '/models/world/autumn-extra/acorns.glb',
 };
 
+const WEATHERED_TERRAIN_KEYS = new Set<WorldModelKey>([
+  'hillsATrees',
+  'hillsBTrees',
+  'hillSingleA',
+  'hillSingleB',
+  'mountainAGrassTrees',
+  'mountainBGrass',
+  'mountainC',
+  'hexCoastWaterless',
+  'rockLarge',
+  'rockSmall',
+  'rockWide',
+  'rockSingleA',
+  'rockSingleB',
+  'rockSingleC',
+  'rockSingleD',
+  'rockSingleE',
+  'resourceStone',
+  'rocksSandA',
+  'rocksSandB',
+  'patchSandFoliage',
+]);
+
+function applyTerrainWeathering(mat: THREE.MeshStandardMaterial): void {
+  if (mat.userData.terrainWeatheringApplied) return;
+  mat.userData.terrainWeatheringApplied = true;
+  mat.roughness = Math.max(0.76, mat.roughness);
+  mat.customProgramCacheKey = () => 'terrain-weathering-v1';
+
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRockWPos;
+varying vec3 vRockWNormal;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vec4 rwPos = modelMatrix * vec4(transformed, 1.0);
+vRockWPos = rwPos.xyz;
+vRockWNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRockWPos;
+varying vec3 vRockWNormal;
+
+float rwHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float rwNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(
+      mix(rwHash(i + vec3(0,0,0)), rwHash(i + vec3(1,0,0)), f.x),
+      mix(rwHash(i + vec3(0,1,0)), rwHash(i + vec3(1,1,0)), f.x),
+      f.y
+    ),
+    mix(
+      mix(rwHash(i + vec3(0,0,1)), rwHash(i + vec3(1,0,1)), f.x),
+      mix(rwHash(i + vec3(0,1,1)), rwHash(i + vec3(1,1,1)), f.x),
+      f.y
+    ),
+    f.z
+  );
+}`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+{
+  vec3 wp = vRockWPos;
+  float nMacro = rwNoise(wp * 1.15);
+  float nMed = rwNoise(wp * 3.1 + vec3(4.2, 1.7, 8.9));
+  float nFine = rwNoise(wp * 8.5 + vec3(11.3, 5.1, 2.7));
+
+  float topMask = smoothstep(0.64, 0.86, vRockWNormal.y);
+  float sideMask = 1.0 - topMask;
+
+  // Detect greenish hill tops vs neutral/grey/brown rock surfaces
+  float isGreenish = smoothstep(0.03, 0.14, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.88);
+
+  // 1. Broad per-clump tonal & warmth variation so adjacent rocks/hills never look identical
+  float toneShift = (nMacro - 0.5) * 0.22 + (nFine - 0.5) * 0.09;
+  diffuseColor.rgb *= (1.0 + toneShift);
+
+  // 2. Subtle warm-granite vs cool-slate mineral mottling on stone surfaces
+  vec3 warmTint = vec3(1.07, 1.01, 0.92);
+  vec3 coolTint = vec3(0.92, 0.96, 1.05);
+  diffuseColor.rgb *= mix(vec3(1.0), mix(coolTint, warmTint, nMed), (1.0 - isGreenish) * 0.65);
+
+  // 3. Hairline rock cracks & fractured crevices on stone faces
+  float crackField = rwNoise(wp * 2.4 + vec3(nMed * 0.85, nFine * 0.4, nMacro * 0.85));
+  float crackLine = 1.0 - smoothstep(0.0, 0.048, abs(crackField - 0.5));
+  diffuseColor.rgb *= (1.0 - crackLine * 0.28 * (1.0 - isGreenish * 0.65));
+
+  // 4. Natural dappled moss patches on upward rock shoulders & richer grass mottling on green hills
+  float mossPatch = smoothstep(0.56, 0.78, nMed * 0.65 + nMacro * 0.35);
+  vec3 mossCol = vec3(0.36, 0.49, 0.24);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossPatch * topMask * (1.0 - isGreenish) * 0.46);
+
+  // Richer sunlit/shaded foliage mottling + clover/pebble speckle on green mountain tops
+  vec3 lushHighlight = vec3(0.42, 0.60, 0.22);
+  vec3 deepMoss = vec3(0.26, 0.40, 0.16);
+  vec3 grassVar = mix(deepMoss, lushHighlight, nMed);
+  diffuseColor.rgb = mix(diffuseColor.rgb, grassVar, isGreenish * (0.28 + nFine * 0.16));
+
+  // 5. Gentle waterline / base grounding AO
+  float baseAO = mix(0.84, 1.0, smoothstep(-0.22, 0.35, wp.y));
+  diffuseColor.rgb *= baseAO;
+}`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 interface CachedTemplate {
   /** Normalized group centered on X/Z with bottom resting cleanly at Y = 0 */
   template: THREE.Group;
@@ -261,6 +387,9 @@ class WorldAssetLibrary {
                   mat.metalness = Math.min(0.15, mat.metalness);
                   if (mat.alphaTest > 0) {
                     mat.side = THREE.DoubleSide;
+                  }
+                  if (WEATHERED_TERRAIN_KEYS.has(key)) {
+                    applyTerrainWeathering(mat);
                   }
                 }
               }
@@ -329,6 +458,10 @@ class WorldAssetLibrary {
                 if (options?.tintColor !== undefined) {
                   cm.color.lerp(new THREE.Color(options.tintColor), options.tintStrength ?? 0.35);
                 }
+                if (WEATHERED_TERRAIN_KEYS.has(key)) {
+                  cm.userData.terrainWeatheringApplied = false;
+                  applyTerrainWeathering(cm);
+                }
                 collectedMats.push(cm);
               }
               return cm;
@@ -338,6 +471,10 @@ class WorldAssetLibrary {
             if (cm instanceof THREE.MeshStandardMaterial) {
               if (options?.tintColor !== undefined) {
                 cm.color.lerp(new THREE.Color(options.tintColor), options.tintStrength ?? 0.35);
+              }
+              if (WEATHERED_TERRAIN_KEYS.has(key)) {
+                cm.userData.terrainWeatheringApplied = false;
+                applyTerrainWeathering(cm);
               }
               collectedMats.push(cm);
             }

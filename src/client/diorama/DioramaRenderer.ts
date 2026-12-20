@@ -3251,6 +3251,18 @@ export class DioramaRenderer implements IDioramaRenderer {
       group.position.set(px, -0.21, pz);
       parent.add(group);
 
+      // Per-clump tonal variance around palette.cliff so adjacent rocks & green hills never look identical
+      const varyCliffTint = (): number => {
+        const base = new THREE.Color(palette.cliff);
+        const hsl = { h: 0, s: 0, l: 0 };
+        base.getHSL(hsl);
+        hsl.h = (hsl.h + (rng() - 0.5) * 0.05 + 1) % 1;
+        hsl.s = Math.max(0.05, Math.min(0.65, hsl.s + (rng() - 0.5) * 0.12));
+        hsl.l = Math.max(0.28, Math.min(0.78, hsl.l + (rng() - 0.5) * 0.16));
+        base.setHSL(hsl.h, hsl.s, hsl.l);
+        return base.getHex();
+      };
+
       const addOnShelf = (
         key: WorldModelKey,
         ox: number,
@@ -3262,7 +3274,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       ) => {
         const inst = worldAssets.instantiate(
           key,
-          tint !== undefined ? { tintColor: tint, tintStrength: 0.32 } : undefined
+          tint !== undefined ? { tintColor: tint, tintStrength: 0.36 } : undefined
         );
         if (!inst) return null;
         for (const m of inst.materials) this.trackMat(m);
@@ -3502,21 +3514,28 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
           addCrystalCluster(-0.34, 0.3, 0.18, 1.05);
         } else if (useTallBackFeature) {
-          // Dramatic cohesive cliff formation (mountainC / mountainBGrass + fused boulder)
+          // Dramatic cohesive cliff formation with per-rock tonal variance, moss tufts & stone debris
           const cliffKey: WorldModelKey = rng() > 0.42 ? 'mountainC' : 'mountainBGrass';
-          addOnShelf(cliffKey, 0, -0.06, 0, 0.78 + rng() * 0.18, rng() * Math.PI * 2, palette.cliff);
-          addOnShelf('rockWide', 0.42, -0.1, 0.26, 0.55, rng() * Math.PI * 2, palette.cliff);
+          addOnShelf(cliffKey, 0, -0.06, 0, 0.78 + rng() * 0.18, rng() * Math.PI * 2, varyCliffTint());
+          addOnShelf('rockWide', 0.42, -0.1, 0.26, 0.55, rng() * Math.PI * 2, varyCliffTint());
           addCrystalCluster(-0.18, cliffKey === 'mountainC' ? 0.55 : 0.45, 0.12, 1.15);
           if (rng() < 0.6) {
-            addOnShelf('pillarStone', 0.24, 0.35, -0.14, 0.54);
+            addOnShelf(rng() > 0.45 ? 'pillarStone' : 'statueObelisk', 0.24, 0.35, -0.14, 0.52);
           }
+          // Moss tufts, wildflowers & small stone debris nestled into rock crevices
           addOnShelf('bushSmallFlowers', 0.38, 0.18, 0.28, 0.24);
+          addOnShelf('grassSmall', -0.32, 0.26, 0.22, 0.36);
+          addOnShelf(rng() > 0.5 ? 'rockSingleA' : 'rockSingleB', 0.18, 0.16, 0.36, 0.44, rng() * Math.PI * 2, varyCliffTint());
         } else {
-          // Cohesive low crystal-garden cliff terrace (fused boulders + colorful crystals + flowers — zero tiny lone pebbles!)
-          addOnShelf('hillSingleB', 0, -0.04, 0, 1.12 + rng() * 0.2, rng() * Math.PI * 2, palette.cliff);
-          addOnShelf('rockSmall', -0.34, -0.08, 0.18, 0.48, rng() * Math.PI * 2, palette.cliff);
+          // Cohesive low crystal-garden cliff terrace (varied boulders + crystals + moss & debris)
+          addOnShelf('hillSingleB', 0, -0.04, 0, 1.12 + rng() * 0.2, rng() * Math.PI * 2, varyCliffTint());
+          addOnShelf('rockSmall', -0.34, -0.08, 0.18, 0.48, rng() * Math.PI * 2, varyCliffTint());
           addCrystalCluster(0.14, 0.24, 0.06, 0.92);
           addOnShelf(rng() > 0.45 ? 'flower1Clump' : 'bushSmallFlowers', -0.2, 0.22, -0.12, rng() > 0.45 ? 0.38 : 0.22);
+          addOnShelf('grassSmall', 0.26, 0.2, -0.2, 0.34);
+          if (rng() < 0.6) {
+            addOnShelf('rockSingleB', -0.08, 0.21, 0.26, 0.38, rng() * Math.PI * 2, varyCliffTint());
+          }
         }
       }
     }
