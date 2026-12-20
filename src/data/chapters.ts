@@ -65,12 +65,36 @@ export const CHAPTERS: ChapterDef[] = [
     id: 6,
     biome: 'crystal',
     title: {
-      en: 'Grand Isles',
-      es: 'Islas Maestras',
+      en: 'Shifting Runes',
+      es: 'Runas Cambiantes',
     },
     subtitle: {
-      en: 'Combine echoes, shifting runes, portals, and twin spirits in harmony.',
-      es: 'Combina ecos, runas cambiantes, portales y espíritus gemelos.',
+      en: 'Combine echoes with runes that flip color right behind your steps.',
+      es: 'Combina ecos con runas que cambian de color al pasar por ellas.',
+    },
+  },
+  {
+    id: 7,
+    biome: 'oasis',
+    title: {
+      en: 'Portal Oasis',
+      es: 'Oasis de Portales',
+    },
+    subtitle: {
+      en: 'Warp across sunlit golden portals and master wider island routes.',
+      es: 'Cruza portales dorados brillantes y domina islas más amplias.',
+    },
+  },
+  {
+    id: 8,
+    biome: 'starlight',
+    title: {
+      en: 'Twin Totems',
+      es: 'Tótems Gemelos',
+    },
+    subtitle: {
+      en: 'Unlock Totem [2] to team up two magic tricks and guide twin spirits.',
+      es: 'Desbloquea el Tótem [2] para combinar dos trucos y guiar espíritus gemelos.',
     },
   },
 ];

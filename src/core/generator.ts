@@ -30,6 +30,8 @@ const CHAPTER_BIOMES: Record<number, BiomeTheme> = {
   4: 'autumn',
   5: 'crystal',
   6: 'crystal',
+  7: 'oasis',
+  8: 'starlight',
 };
 
 const CHAPTER_TITLES: Record<number, Array<{ en: string; es: string }>> = {

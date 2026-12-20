@@ -60,7 +60,7 @@ export interface TrackSlotLimits {
   r2: number;   // 0 if Routine [2] is locked on this level
 }
 
-export type BiomeTheme = 'meadow' | 'lagoon' | 'autumn' | 'crystal';
+export type BiomeTheme = 'meadow' | 'lagoon' | 'autumn' | 'crystal' | 'oasis' | 'starlight';
 
 export interface GuidedTutorialStage {
   track: TrackId;
