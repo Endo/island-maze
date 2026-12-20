@@ -882,8 +882,10 @@ export class GameApp {
       return;
     }
     if (this.isHintBannerActive()) {
-      // Shift slightly downward so the island & hero sit centered below the top Hint banner
-      this.renderer.setVerticalOffsetRatio?.(-0.05);
+      // Keep the island framed cleanly above the bottom Hint bar (smooth transition into the dock)
+      const isPortraitMobile =
+        window.innerWidth <= 640 && window.innerHeight > window.innerWidth;
+      this.renderer.setVerticalOffsetRatio?.(isPortraitMobile ? 0.16 : 0.10);
       return;
     }
     const isPortraitMobile =
@@ -1190,7 +1192,7 @@ export class GameApp {
         <div class="hint-top-banner" role="status">
           <div class="hint-banner-avatar">${renderCharacterBustSvg(save.appearance)}</div>
           <div class="hint-banner-copy">
-            <span class="hint-banner-tag">${escapeHtml(t.hintLabel)}:</span>
+            <span class="hint-banner-tag">${escapeHtml(t.hintLabel)}</span>
             <span class="hint-banner-text">${escapeHtml(hintText)}</span>
           </div>
           <button type="button" class="hint-got-it-btn glossy-3d" data-action="dismiss-tutorial">
