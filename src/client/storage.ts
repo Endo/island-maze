@@ -69,6 +69,7 @@ const VALID_ACTIONS: readonly ActionKind[] = [
   'call1',
   'call2',
   'flip',
+  'return',
 ];
 
 const VALID_SIGNALS: readonly SignalColor[] = ['amber', 'coral', 'sky'];

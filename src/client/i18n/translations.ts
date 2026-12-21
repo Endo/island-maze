@@ -136,6 +136,7 @@ const en: TranslationBundle = {
     call1: 'Totem 1',
     call2: 'Totem 2',
     flip: 'Flip Rune',
+    return: 'Recall',
   },
   signals: {
     amber: 'Amber',
@@ -221,6 +222,7 @@ const es: TranslationBundle = {
     call1: 'Tótem 1',
     call2: 'Tótem 2',
     flip: 'Cambiar Runa',
+    return: 'Salir',
   },
   signals: {
     amber: 'Ámbar',

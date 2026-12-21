@@ -125,12 +125,12 @@ export const CHAPTERS: ChapterDef[] = [
     id: 11,
     biome: 'crystal',
     title: {
-      en: 'Echoes Return',
-      es: 'Regreso del Eco',
+      en: 'Echo Recall',
+      es: 'Eco y Regreso',
     },
     subtitle: {
-      en: 'Steps placed after an echo call wait their turn and play back as each echo finishes.',
-      es: 'Los pasos puestos después de un eco esperan su turno y se ejecutan al regresar.',
+      en: 'Use Recall to step out of a looping Totem and continue along your PATH.',
+      es: 'Usa Salir para detener un Tótem en eco y seguir avanzando en tu CAMINO.',
     },
   },
 ];

@@ -279,6 +279,12 @@ function advanceToNextPhysicalAction(
       }
     }
 
+    if (instr.action === 'return') {
+      callStack.pop();
+      microTransitions++;
+      continue;
+    }
+
     if (instr.action === 'call1' || instr.action === 'call2') {
       const targetTrack: TrackId = instr.action === 'call1' ? 'r1' : 'r2';
       const callSlotIndex = top.pc;

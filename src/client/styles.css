@@ -397,6 +397,23 @@ svg {
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
+.tile-return {
+  background: linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow:
+    0 4px 0 #0f625c,
+    0 7px 14px rgba(18, 28, 45, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.tile-return:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #0f625c,
+    0 3px 8px rgba(18, 28, 45, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 /* =========================================================
    FLOATING TOP HUD (Full-Width Edge Anchored)
    ========================================================= */

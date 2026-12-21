@@ -112,6 +112,11 @@ function renderActionSvg(action: ActionKind, size = 22): string {
       return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M12 2.4L14.6 9.4L21.6 12L14.6 14.6L12 21.6L9.4 14.6L2.4 12L9.4 9.4L12 2.4Z"/>
       </svg>`;
+    case 'return':
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 14L4 9L9 4"/>
+        <path d="M20 20V13C20 10.8 18.2 9 16 9H4"/>
+      </svg>`;
   }
 }
 

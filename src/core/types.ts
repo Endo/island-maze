@@ -44,7 +44,8 @@ export type ActionKind =
   | 'right'
   | 'call1'
   | 'call2'
-  | 'flip'; // Flips current tile's rune signal (amber <-> coral)
+  | 'flip'   // Flips current tile's rune signal (amber <-> coral)
+  | 'return'; // Recall: exits current Totem back to its caller (PATH or outer Totem)
 
 export interface Instruction {
   action: ActionKind;

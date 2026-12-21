@@ -282,6 +282,11 @@ export function solveLevel(
                 continue;
               }
 
+              // Prune unconditional return (just truncates track) and return inside main
+              if (instr.action === 'return' && (!isCond || track === 'main')) {
+                continue;
+              }
+
               // Prune unreachable slots after unconditional self-tail-call
               if (!isCond && slotIdx < trackLen - 1) {
                 if (track === 'r1' && instr.action === 'call1') continue;
