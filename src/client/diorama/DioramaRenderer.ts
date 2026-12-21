@@ -1467,49 +1467,7 @@ export class DioramaRenderer implements IDioramaRenderer {
   }
 
   private buildGoalShrine(wx: number, wz: number): void {
-    // Distinct royal carpet / trimmed plinth on the goal tile
-    const trimGeo = this.trackGeo(new RoundedBoxGeometry(0.84, 0.042, 0.84, 2, 0.04));
-    const trimMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xe8b84b,
-        emissive: 0x996300,
-        emissiveIntensity: 0.16,
-        roughness: 0.32,
-        metalness: 0.48,
-      })
-    );
-    const trim = new THREE.Mesh(trimGeo, trimMat);
-    trim.position.set(wx, 0.015, wz);
-    trim.receiveShadow = true;
-    this.worldGroup.add(trim);
-
-    const rugGeo = this.trackGeo(new RoundedBoxGeometry(0.72, 0.05, 0.72, 2, 0.03));
-    const rugMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xb8293d, roughness: 0.68, metalness: 0.04 })
-    );
-    const rug = new THREE.Mesh(rugGeo, rugMat);
-    rug.position.set(wx, 0.02, wz);
-    rug.receiveShadow = true;
-    this.worldGroup.add(rug);
-
-    // Subtle inlaid gold carpet border
-    const rugBorderGeo = this.trackGeo(new THREE.RingGeometry(0.37, 0.41, 4));
-    rugBorderGeo.rotateX(-Math.PI / 2);
-    rugBorderGeo.rotateY(Math.PI / 4);
-    const rugBorderMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffd45c,
-        emissive: 0xc27d00,
-        emissiveIntensity: 0.2,
-        roughness: 0.3,
-        metalness: 0.55,
-      })
-    );
-    const rugBorder = new THREE.Mesh(rugBorderGeo, rugBorderMat);
-    rugBorder.position.set(wx, 0.047, wz);
-    this.worldGroup.add(rugBorder);
-
-    // Rich procedural mahogany wood-plank texture (cached once)
+    // Weathered aged oak plank texture with subtle grain, knots & salt-air wear (cached once)
     if (!this.chestWoodTex && typeof document !== 'undefined') {
       const c = document.createElement('canvas');
       c.width = 128;
@@ -1517,205 +1475,233 @@ export class DioramaRenderer implements IDioramaRenderer {
       const ctx = c.getContext('2d');
       if (ctx) {
         const grad = ctx.createLinearGradient(0, 0, 0, 128);
-        grad.addColorStop(0, '#a85a2a');
-        grad.addColorStop(0.5, '#8e451e');
-        grad.addColorStop(1, '#733514');
+        grad.addColorStop(0, '#78553a');
+        grad.addColorStop(0.55, '#61422b');
+        grad.addColorStop(1, '#4a3220');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 128, 128);
-        // Subtle horizontal wood grain fibers
-        for (let y = 0; y < 128; y += 3) {
-          ctx.fillStyle = y % 6 === 0 ? 'rgba(255, 210, 150, 0.08)' : 'rgba(42, 16, 4, 0.12)';
-          ctx.fillRect(0, y, 128, 1.5);
+
+        // Weathered wood grain streaks & subtle age scratches
+        for (let y = 0; y < 128; y += 2) {
+          const alpha = y % 6 === 0 ? 0.14 : 0.07;
+          ctx.fillStyle = y % 4 === 0 ? `rgba(30, 18, 10, ${alpha})` : `rgba(180, 150, 115, ${alpha * 0.7})`;
+          ctx.fillRect(0, y, 128, 1.4);
         }
-        // Crisp carved plank seams
+        // Subtle weathered wood knots / dings
+        ctx.fillStyle = 'rgba(32, 20, 12, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(34, 48, 9, 4, 0.1, 0, Math.PI * 2);
+        ctx.ellipse(92, 82, 7, 3.5, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Deep carved plank seams
         for (const py of [32, 64, 96]) {
-          ctx.fillStyle = 'rgba(34, 12, 3, 0.55)';
-          ctx.fillRect(0, py - 1, 128, 2.5);
-          ctx.fillStyle = 'rgba(255, 200, 130, 0.18)';
-          ctx.fillRect(0, py + 1.5, 128, 1.2);
+          ctx.fillStyle = 'rgba(24, 14, 7, 0.72)';
+          ctx.fillRect(0, py - 1.2, 128, 2.8);
+          ctx.fillStyle = 'rgba(175, 140, 102, 0.16)';
+          ctx.fillRect(0, py + 1.8, 128, 1.0);
         }
+        // Subtle aged bottom grime/moss patina
+        const patina = ctx.createLinearGradient(0, 98, 0, 128);
+        patina.addColorStop(0, 'rgba(38, 48, 32, 0)');
+        patina.addColorStop(1, 'rgba(38, 48, 32, 0.34)');
+        ctx.fillStyle = patina;
+        ctx.fillRect(0, 98, 128, 30);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.chestWoodTex = tex;
     }
 
-    // Ornate 3D Treasure Chest goal (slightly ajar with warm golden treasure glowing inside!)
+    // Grounded contact shadow directly on the sandstone paver (no carpet!)
+    const shadowGeo = this.trackGeo(new THREE.PlaneGeometry(0.64, 0.5));
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x16120d,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      })
+    );
+    const chestShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    chestShadow.position.set(wx, 0.004, wz);
+    chestShadow.rotation.y = -0.24;
+    this.worldGroup.add(chestShadow);
+
+    // Handcrafted weathered antique treasure chest sitting directly on the tile
     const chestGroup = new THREE.Group();
-    chestGroup.position.set(wx, 0.048, wz);
+    chestGroup.position.set(wx, 0.0, wz);
 
     const woodMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.chestWoodTex ?? undefined,
-        color: 0xffffff,
-        roughness: 0.44,
-        metalness: 0.06,
+        color: 0xf2e8dc,
+        roughness: 0.8,
+        metalness: 0.02,
       })
     );
     const darkWoodMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.chestWoodTex ?? undefined,
-        color: 0x9b6b52,
-        roughness: 0.52,
-        metalness: 0.06,
+        color: 0xb8a390,
+        roughness: 0.86,
+        metalness: 0.02,
       })
     );
-    const goldMat = this.trackMat(
+    const agedBronzeMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xffd24c,
-        emissive: 0xe69500,
-        emissiveIntensity: 0.28,
-        roughness: 0.22,
-        metalness: 0.68,
+        color: 0x9c7c48,
+        roughness: 0.54,
+        metalness: 0.48,
+      })
+    );
+    const forgedIronMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x4c4843,
+        roughness: 0.68,
+        metalness: 0.52,
+      })
+    );
+    const keyholeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x181512,
+        roughness: 0.92,
+        metalness: 0.1,
       })
     );
     const glowSeamMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xfff7bf,
-        emissive: 0xffc42e,
-        emissiveIntensity: 1.25,
-        roughness: 0.15,
-      })
-    );
-    const jewelMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x56f5ff,
-        emissive: 0x00c8ff,
-        emissiveIntensity: 0.9,
-        roughness: 0.12,
-        metalness: 0.2,
-      })
-    );
-    const rubyMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xff4d7d,
-        emissive: 0xe61c5d,
-        emissiveIntensity: 0.75,
-        roughness: 0.15,
-        metalness: 0.15,
+        color: 0xf6d88b,
+        emissive: 0xd99b26,
+        emissiveIntensity: 0.42,
+        roughness: 0.4,
       })
     );
 
-    // Lower chest body with golden base plinth trim
-    const baseRimGeo = this.trackGeo(new RoundedBoxGeometry(0.54, 0.045, 0.4, 2, 0.016));
-    const baseRim = new THREE.Mesh(baseRimGeo, goldMat);
-    baseRim.position.y = 0.022;
-    baseRim.castShadow = true;
-    chestGroup.add(baseRim);
+    // Lower chest body with dark aged timber plinth
+    const baseFootGeo = this.trackGeo(new RoundedBoxGeometry(0.54, 0.04, 0.4, 2, 0.014));
+    const baseFoot = new THREE.Mesh(baseFootGeo, forgedIronMat);
+    baseFoot.position.y = 0.02;
+    baseFoot.castShadow = true;
+    chestGroup.add(baseFoot);
 
-    const baseGeo = this.trackGeo(new RoundedBoxGeometry(0.5, 0.2, 0.36, 2, 0.026));
+    const baseGeo = this.trackGeo(new RoundedBoxGeometry(0.51, 0.21, 0.37, 2, 0.022));
     const baseMesh = new THREE.Mesh(baseGeo, woodMat);
-    baseMesh.position.y = 0.125;
+    baseMesh.position.y = 0.128;
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
     chestGroup.add(baseMesh);
 
-    // Four vertical golden corner brackets on the chest base
-    const cornerGeo = this.trackGeo(new RoundedBoxGeometry(0.052, 0.22, 0.052, 1, 0.012));
-    for (const cx of [-0.235, 0.235]) {
-      for (const cz of [-0.165, 0.165]) {
-        const corner = new THREE.Mesh(cornerGeo, goldMat);
-        corner.position.set(cx, 0.12, cz);
+    // Forged iron corner L-brackets + lower strap plates
+    const cornerGeo = this.trackGeo(new RoundedBoxGeometry(0.056, 0.225, 0.056, 1, 0.01));
+    for (const cx of [-0.238, 0.238]) {
+      for (const cz of [-0.168, 0.168]) {
+        const corner = new THREE.Mesh(cornerGeo, forgedIronMat);
+        corner.position.set(cx, 0.125, cz);
         chestGroup.add(corner);
       }
     }
 
-    // Golden side ring handles
-    const handleGeo = this.trackGeo(new THREE.TorusGeometry(0.048, 0.012, 6, 14));
+    // Vertical weathered bronze front/back base bands aligned with the lid straps
+    const baseBandGeo = this.trackGeo(new RoundedBoxGeometry(0.042, 0.22, 0.39, 1, 0.01));
+    for (const sx of [-0.135, 0.135]) {
+      const bBand = new THREE.Mesh(baseBandGeo, agedBronzeMat);
+      bBand.position.set(sx, 0.125, 0);
+      bBand.castShadow = true;
+      chestGroup.add(bBand);
+    }
+
+    // Weathered iron side carry rings
+    const handleGeo = this.trackGeo(new THREE.TorusGeometry(0.046, 0.012, 6, 14));
     handleGeo.rotateY(Math.PI / 2);
     for (const side of [-1, 1]) {
-      const handle = new THREE.Mesh(handleGeo, goldMat);
-      handle.position.set(side * 0.265, 0.135, 0);
+      const handle = new THREE.Mesh(handleGeo, forgedIronMat);
+      handle.position.set(side * 0.268, 0.132, 0);
       chestGroup.add(handle);
     }
 
-    // Glowing golden treasure hoard & coins peeking from inside the slightly ajar lid!
-    const hoardGeo = this.trackGeo(new RoundedBoxGeometry(0.45, 0.055, 0.31, 2, 0.02));
-    const hoardMesh = new THREE.Mesh(hoardGeo, glowSeamMat);
-    hoardMesh.position.y = 0.225;
-    chestGroup.add(hoardMesh);
+    // Subtle warm seam between lower box and heavy timber lid
+    const seamGeo = this.trackGeo(new THREE.BoxGeometry(0.47, 0.02, 0.34));
+    const seamMesh = new THREE.Mesh(seamGeo, glowSeamMat);
+    seamMesh.position.y = 0.234;
+    chestGroup.add(seamMesh);
 
-    const coinGeo = this.trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.016, 10));
-    const coinOffsets: [number, number, number][] = [
-      [-0.12, 0.252, 0.09],
-      [-0.04, 0.258, 0.11],
-      [0.06, 0.254, 0.1],
-      [0.14, 0.25, 0.07],
-    ];
-    for (const [cx, cy, cz] of coinOffsets) {
-      const coin = new THREE.Mesh(coinGeo, goldMat);
-      coin.position.set(cx, cy, cz);
-      coin.rotation.set(0.25, cx * 5, 0.18);
-      chestGroup.add(coin);
-    }
-    const peekGemGeo = this.trackGeo(new THREE.OctahedronGeometry(0.036, 0));
-    const peekGem = new THREE.Mesh(peekGemGeo, rubyMat);
-    peekGem.position.set(0.02, 0.262, 0.115);
-    chestGroup.add(peekGem);
-
-    // Hinged domed lid (cracked slightly open at -0.14 rad so the golden treasure shines out!)
-    const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, 0.23, -0.175);
-    lidPivot.rotation.x = -0.14;
-    chestGroup.add(lidPivot);
-
-    const lidRimGeo = this.trackGeo(new RoundedBoxGeometry(0.54, 0.055, 0.39, 2, 0.018));
+    // Heavy domed weathered lid (closed cleanly)
+    const lidRimGeo = this.trackGeo(new RoundedBoxGeometry(0.54, 0.052, 0.395, 2, 0.016));
     const lidRim = new THREE.Mesh(lidRimGeo, darkWoodMat);
-    lidRim.position.set(0, 0.026, 0.175);
+    lidRim.position.y = 0.26;
     lidRim.castShadow = true;
-    lidPivot.add(lidRim);
+    chestGroup.add(lidRim);
 
-    // Domed wooden vault (smooth 16-segment arch)
     const lidVaultGeo = this.trackGeo(
-      new THREE.CylinderGeometry(0.185, 0.185, 0.505, 16, 1, false, 0, Math.PI)
+      new THREE.CylinderGeometry(0.186, 0.186, 0.508, 16, 1, false, 0, Math.PI)
     );
     lidVaultGeo.rotateZ(Math.PI / 2);
     lidVaultGeo.rotateX(-Math.PI / 2);
     const lidVault = new THREE.Mesh(lidVaultGeo, woodMat);
-    lidVault.position.set(0, 0.048, 0.175);
-    lidVault.scale.set(1, 0.78, 1);
+    lidVault.position.y = 0.282;
+    lidVault.scale.set(1, 0.76, 1);
     lidVault.castShadow = true;
-    lidPivot.add(lidVault);
+    chestGroup.add(lidVault);
 
-    // Curved arched gold bands hugging the domed lid + brass stud rivets
-    const archBandGeo = this.trackGeo(new THREE.TorusGeometry(0.192, 0.022, 8, 18, Math.PI));
+    // Curved arched iron edge bands + aged bronze inner straps with tiny hammered rivets
+    const archBandGeo = this.trackGeo(new THREE.TorusGeometry(0.193, 0.02, 8, 18, Math.PI));
     archBandGeo.rotateY(Math.PI / 2);
-    const rivetGeo = this.trackGeo(new THREE.SphereGeometry(0.015, 6, 6));
-    for (const sx of [-0.23, -0.095, 0.095, 0.23]) {
-      const band = new THREE.Mesh(archBandGeo, goldMat);
-      band.position.set(sx, 0.048, 0.175);
-      band.scale.set(1, 0.78, 1);
+    const rivetGeo = this.trackGeo(new THREE.SphereGeometry(0.013, 6, 6));
+    const lidStraps: [number, THREE.Material][] = [
+      [-0.235, forgedIronMat],
+      [-0.135, agedBronzeMat],
+      [0.135, agedBronzeMat],
+      [0.235, forgedIronMat],
+    ];
+    for (const [sx, mat] of lidStraps) {
+      const band = new THREE.Mesh(archBandGeo, mat);
+      band.position.set(sx, 0.282, 0);
+      band.scale.set(1, 0.76, 1);
       band.castShadow = true;
-      lidPivot.add(band);
+      chestGroup.add(band);
 
-      for (const ang of [0.35, Math.PI / 2, Math.PI - 0.35]) {
-        const rivet = new THREE.Mesh(rivetGeo, goldMat);
+      for (const ang of [0.38, Math.PI / 2, Math.PI - 0.38]) {
+        const rivet = new THREE.Mesh(rivetGeo, forgedIronMat);
         rivet.position.set(
           sx,
-          0.048 + Math.sin(ang) * 0.198 * 0.78,
-          0.175 + Math.cos(ang) * 0.198
+          0.282 + Math.sin(ang) * 0.198 * 0.76,
+          Math.cos(ang) * 0.198
         );
-        lidPivot.add(rivet);
+        chestGroup.add(rivet);
       }
     }
 
-    // Ornate jeweled front lock crest (mounted on base front)
-    const lockPlateGeo = this.trackGeo(new RoundedBoxGeometry(0.13, 0.125, 0.048, 2, 0.018));
-    const lockFront = new THREE.Mesh(lockPlateGeo, goldMat);
-    lockFront.position.set(0, 0.205, 0.192);
+    // Antique forged bronze lock escutcheon + dark keyhole (no blingy jewels!)
+    const lockPlateGeo = this.trackGeo(new RoundedBoxGeometry(0.125, 0.13, 0.042, 2, 0.015));
+    const lockFront = new THREE.Mesh(lockPlateGeo, agedBronzeMat);
+    lockFront.position.set(0, 0.212, 0.194);
     chestGroup.add(lockFront);
 
-    const claspGemGeo = this.trackGeo(new THREE.OctahedronGeometry(0.036, 0));
-    const claspGem = new THREE.Mesh(claspGemGeo, jewelMat);
-    claspGem.position.set(0, 0.208, 0.218);
-    claspGem.scale.set(1, 1.18, 0.55);
-    chestGroup.add(claspGem);
+    // Hinged hasp tongue overlapping from the lid onto the lock plate
+    const haspGeo = this.trackGeo(new RoundedBoxGeometry(0.062, 0.075, 0.028, 1, 0.008));
+    const hasp = new THREE.Mesh(haspGeo, forgedIronMat);
+    hasp.position.set(0, 0.252, 0.205);
+    chestGroup.add(hasp);
 
-    const lockBack = new THREE.Mesh(lockPlateGeo, goldMat);
-    lockBack.position.set(0, 0.205, -0.192);
+    // Recessed keyhole (circle + narrow vertical slot)
+    const keyCircleGeo = this.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10));
+    keyCircleGeo.rotateX(Math.PI / 2);
+    const keyCircle = new THREE.Mesh(keyCircleGeo, keyholeMat);
+    keyCircle.position.set(0, 0.205, 0.214);
+    chestGroup.add(keyCircle);
+
+    const keySlotGeo = this.trackGeo(new THREE.BoxGeometry(0.014, 0.032, 0.012));
+    const keySlot = new THREE.Mesh(keySlotGeo, keyholeMat);
+    keySlot.position.set(0, 0.186, 0.214);
+    chestGroup.add(keySlot);
+
+    const lockBack = new THREE.Mesh(lockPlateGeo, agedBronzeMat);
+    lockBack.position.set(0, 0.212, -0.194);
     chestGroup.add(lockBack);
 
-    // Slight jaunty angle so 3/4 view shows both front jeweled lock & side handle clearly
+    // Slight jaunty angle so 3/4 view shows both front keyhole & iron side ring clearly
     chestGroup.rotation.y = -0.24;
 
     // Chest-hugging Sparkly Aura (crisp 4-point star sparkles twinkling around the chest—zero round bubble!)
