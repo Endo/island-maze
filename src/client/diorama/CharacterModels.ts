@@ -732,48 +732,137 @@ export function buildAnimalCharacterRig(
       eyeMeshes.push(eyeHolder);
     }
 
-    // Cloth Ranger Headband + Left-Side Knot Tails + Two-Tone Explorer Feather
-    const bandGeo = trackGeo(new THREE.CylinderGeometry(0.214, 0.228, 0.068, 24, 1, true));
-    const bandSolidGeo = trackGeo(new THREE.TorusGeometry(0.208, 0.032, 10, 26));
-    bandSolidGeo.rotateX(Math.PI / 2 - 0.08);
-    const band = new THREE.Mesh(bandSolidGeo, headbandMat);
-    band.scale.set(1.12, 1.0, 0.96);
-    band.position.set(0, 0.258, 0.002);
-    band.castShadow = true;
-    headbandGroup.add(band);
-    // Keep unused bandGeo disposed properly
-    void bandGeo;
+    // Form-Fitting Sculpted Cloth Ranger Bandana (conforms snugly to cranium with subtle fabric folds)
+    const buildFittedHeadbandGeo = (): THREE.BufferGeometry => {
+      const segU = 44; // around the head
+      const segV = 6; // bottom hem -> folded cloth body -> top hem
+      const cx = 0;
+      const cy = 0.175;
+      const cz = 0.01;
+      const rx = 0.205 * 1.16;
+      const ry = 0.205 * 0.94;
+      const rz = 0.205 * 0.98;
+      const knotTheta = 1.28; // back-left (+X, slightly +Z)
 
-    // Side knot + fluttering leaf-shaped cloth tails on character's left (+X)
-    const knotGeo = trackGeo(new THREE.SphereGeometry(0.036, 10, 10));
-    const knot = new THREE.Mesh(knotGeo, headbandMat);
-    knot.position.set(0.228, 0.238, 0.045);
-    headbandGroup.add(knot);
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
 
-    const tailLeafGeo = trackGeo(new THREE.ConeGeometry(0.028, 0.115, 8));
-    const rib1 = new THREE.Mesh(tailLeafGeo, headbandMat);
-    rib1.position.set(0.275, 0.225, 0.07);
-    rib1.rotation.set(0.3, -0.2, -1.25);
-    rib1.scale.set(1, 1, 0.45);
-    const rib2 = new THREE.Mesh(tailLeafGeo, headbandMat);
-    rib2.position.set(0.268, 0.192, 0.08);
-    rib2.rotation.set(0.45, -0.25, -1.65);
-    rib2.scale.set(0.92, 0.95, 0.45);
+      for (let iv = 0; iv <= segV; iv++) {
+        const vNorm = iv / segV; // 0 = bottom edge, 1 = top edge
+        const t = vNorm * 2 - 1; // -1..1
+        // Smooth tucked cloth hem profile: zero gap at edges, soft fabric thickness in middle
+        const hemLift = Math.pow(Math.max(0, 1 - t * t), 0.65);
+
+        for (let iu = 0; iu <= segU; iu++) {
+          const uNorm = iu / segU;
+          const theta = uNorm * Math.PI * 2; // 0 = back (+Z), PI = forehead (-Z)
+
+          // Distance to knot for subtle cloth pinching/gathering
+          let dKnot = Math.abs(theta - knotTheta);
+          if (dKnot > Math.PI) dKnot = Math.PI * 2 - dKnot;
+          const knotGather = Math.exp(-dKnot * dKnot * 4.5);
+
+          // Band sits cleanly above the eyes in front, sloping gently down toward the back knot
+          const phiCenter = 0.39 - 0.11 * Math.cos(theta) - 0.025 * knotGather;
+          const halfHeight = (0.122 - 0.016 * Math.cos(theta)) * (1 - 0.28 * knotGather);
+          // Subtle organic cloth wave along the brow/sides
+          const edgeWave = 0.009 * Math.sin(theta * 3 + 0.6) + 0.005 * Math.cos(theta * 5 - 0.4);
+          const phi = phiCenter + t * halfHeight + edgeWave;
+
+          // Subtle diagonal fabric fold creases (stronger near the gathered knot)
+          const foldRipple =
+            (0.0022 * Math.sin(theta * 6 + t * 2.4) +
+              0.0014 * Math.cos(theta * 11 - t * 3.0)) *
+            (0.75 + 0.95 * knotGather) *
+            hemLift;
+
+          // Tightly hug the cranium: 0.0025 at tucked hem edges, ~0.0095 in the cloth body
+          const radialOffset = 0.0025 + 0.0072 * hemLift + foldRipple;
+
+          const cosPhi = Math.cos(phi);
+          const sinPhi = Math.sin(phi);
+          const sinT = Math.sin(theta);
+          const cosT = Math.cos(theta);
+
+          // Outward unit-ish surface normal scaling for ellipsoid
+          const bx = rx * cosPhi * sinT;
+          const by = ry * sinPhi;
+          const bz = rz * cosPhi * cosT;
+          const nx = bx / (rx * rx);
+          const ny = by / (ry * ry);
+          const nz = bz / (rz * rz);
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+
+          positions.push(
+            cx + bx + (nx / nLen) * radialOffset,
+            cy + by + (ny / nLen) * radialOffset,
+            cz + bz + (nz / nLen) * radialOffset,
+          );
+          uvs.push(uNorm, vNorm);
+        }
+      }
+
+      const stride = segU + 1;
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = iv * stride + iu;
+          const b = a + 1;
+          const c = (iv + 1) * stride + iu;
+          const d = c + 1;
+          indices.push(a, b, d, a, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const bandMesh = new THREE.Mesh(trackGeo(buildFittedHeadbandGeo()), headbandMat);
+    bandMesh.castShadow = true;
+    headbandGroup.add(bandMesh);
+
+    // Subtle folded center seam crease on the bandana for tactile cloth depth
+    const seamGeo = trackGeo(new THREE.TorusGeometry(0.016, 0.006, 6, 12));
+    const knotMain = new THREE.Mesh(seamGeo, headbandMat);
+    knotMain.position.set(0.214, 0.232, 0.062);
+    knotMain.rotation.set(0.35, 1.15, 0.25);
+    knotMain.scale.set(1.25, 0.88, 1.1);
+    const knotWrap = new THREE.Mesh(seamGeo, headbandMat);
+    knotWrap.position.set(0.217, 0.236, 0.066);
+    knotWrap.rotation.set(-0.4, 1.35, 0.9);
+    knotWrap.scale.set(1.05, 0.85, 1.0);
+    headbandGroup.add(knotMain, knotWrap);
+
+    // Flat tapered cloth ribbon tails fluttering neatly behind the knot
+    const ribbonTailGeo = trackGeo(new THREE.ConeGeometry(0.024, 0.095, 6));
+    const rib1 = new THREE.Mesh(ribbonTailGeo, headbandMat);
+    rib1.position.set(0.248, 0.214, 0.088);
+    rib1.rotation.set(0.45, -0.35, -1.28);
+    rib1.scale.set(1.05, 1.0, 0.26);
+    const rib2 = new THREE.Mesh(ribbonTailGeo, headbandMat);
+    rib2.position.set(0.242, 0.184, 0.096);
+    rib2.rotation.set(0.55, -0.38, -1.62);
+    rib2.scale.set(0.92, 0.92, 0.24);
     headbandGroup.add(rib1, rib2);
 
-    // Tucked Two-Tone Explorer Feather
+    // Tucked Two-Tone Explorer Feather nestled neatly into the cloth fold
     const featherGroup = new THREE.Group();
-    featherGroup.position.set(0.215, 0.275, 0.025);
-    featherGroup.rotation.set(-0.15, -0.2, -0.72);
-    const fBaseGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.11, 8));
+    featherGroup.position.set(0.205, 0.256, 0.045);
+    featherGroup.rotation.set(-0.18, -0.25, -0.68);
+    const fBaseGeo = trackGeo(new THREE.ConeGeometry(0.022, 0.098, 8));
     const fBase = new THREE.Mesh(fBaseGeo, furAccentMat);
     fBase.rotation.x = Math.PI;
-    fBase.position.y = 0.055;
-    fBase.scale.set(1, 1, 0.28);
-    const fTipGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.095, 8));
+    fBase.position.y = 0.048;
+    fBase.scale.set(1, 1, 0.26);
+    const fTipGeo = trackGeo(new THREE.ConeGeometry(0.022, 0.085, 8));
     const fTip = new THREE.Mesh(fTipGeo, featherTipMat);
-    fTip.position.y = 0.152;
-    fTip.scale.set(1, 1, 0.28);
+    fTip.position.y = 0.136;
+    fTip.scale.set(1, 1, 0.26);
     featherGroup.add(fBase, fTip);
     headbandGroup.add(featherGroup);
 
