@@ -1947,78 +1947,71 @@ export class DioramaRenderer implements IDioramaRenderer {
   ): void {
     const chColor = CHANNEL_COLORS[channel];
 
-    // 1. Stationary chamfered dark-bronze socket collar anchored to the stone tile
-    //    (stays fixed while the raised button plunges down into it!)
+    // 1. Stationary carved warm-sandstone socket rim anchored to the stone tile
+    //    (blends naturally with the paver — zero harsh black metal!)
     const socketGroup = new THREE.Group();
     socketGroup.position.set(wx, 0.008, wz);
 
-    const collarGeo = this.trackGeo(new THREE.CylinderGeometry(0.32, 0.365, 0.052, 8));
+    const collarGeo = this.trackGeo(new THREE.CylinderGeometry(0.305, 0.345, 0.05, 20));
     const collarMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x3b4754,
-        roughness: 0.52,
-        metalness: 0.42,
-        flatShading: true,
+        color: 0xdcc7a4,
+        roughness: 0.72,
+        metalness: 0.04,
       })
     );
     const collar = new THREE.Mesh(collarGeo, collarMat);
-    collar.position.y = 0.026;
-    collar.rotation.y = Math.PI / 8;
+    collar.position.y = 0.025;
     collar.castShadow = true;
     collar.receiveShadow = true;
     socketGroup.add(collar);
 
-    // Dark recessed well inside the socket so the vertical plunge travel reads clearly
-    const wellGeo = this.trackGeo(new THREE.CylinderGeometry(0.275, 0.275, 0.014, 8));
+    // Subtle warm-stone recessed well inside the collar
+    const wellGeo = this.trackGeo(new THREE.CylinderGeometry(0.268, 0.268, 0.012, 20));
     const wellMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x182028,
+        color: 0xa48e6c,
         roughness: 0.85,
-        metalness: 0.1,
+        metalness: 0.02,
       })
     );
     const well = new THREE.Mesh(wellGeo, wellMat);
-    well.position.y = 0.05;
-    well.rotation.y = Math.PI / 8;
+    well.position.y = 0.048;
     socketGroup.add(well);
     this.worldGroup.add(socketGroup);
 
-    // 2. Chunky raised 3D plunger button (clearly elevated above the socket when unpressed!)
+    // 2. Smooth, chunky raised 3D plunger button (clearly elevated above the sandstone collar!)
     const padGroup = new THREE.Group();
     padGroup.position.set(wx, 0.145, wz);
 
-    // Darker colored vertical piston wall underneath the cap so height & depression are unmistakable
-    const stemGeo = this.trackGeo(new THREE.CylinderGeometry(0.245, 0.255, 0.12, 8));
+    // Deeper channel-colored vertical piston cylinder so height & press-down travel read clearly
+    const stemGeo = this.trackGeo(new THREE.CylinderGeometry(0.242, 0.248, 0.12, 20));
     const stemMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: chColor,
-        roughness: 0.58,
-        metalness: 0.18,
-        flatShading: true,
+        roughness: 0.52,
+        metalness: 0.08,
       })
     );
-    stemMat.color.multiplyScalar(0.56);
+    stemMat.color.multiplyScalar(0.66);
     const stem = new THREE.Mesh(stemGeo, stemMat);
     stem.position.y = -0.052;
-    stem.rotation.y = Math.PI / 8;
     stem.castShadow = true;
     padGroup.add(stem);
 
-    // Raised beveled octagonal push-cap
-    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.255, 0.28, 0.058, 8));
+    // Smooth raised beveled round push-cap
+    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.238, 0.262, 0.052, 20));
     const padMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: chColor,
         emissive: chColor,
         emissiveIntensity: 0.22,
-        roughness: 0.3,
-        metalness: 0.08,
-        flatShading: true,
+        roughness: 0.32,
+        metalness: 0.05,
       })
     );
     const pad = new THREE.Mesh(padGeo, padMat);
-    pad.position.y = 0.022;
-    pad.rotation.y = Math.PI / 8;
+    pad.position.y = 0.02;
     pad.castShadow = true;
     pad.receiveShadow = true;
     padGroup.add(pad);
