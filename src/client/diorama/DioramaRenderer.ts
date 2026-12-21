@@ -3296,6 +3296,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     const targetCells = Math.min(candidates.length, Math.max(7, Math.floor(solidCoords.length * 0.85) + 4));
     const placed: CandidateCell[] = [];
     let landmarkPlaced = false;
+    let crabsPlaced = 0;
 
     const palette = BIOME_PALETTES[level.biome];
 
@@ -3467,15 +3468,16 @@ export class DioramaRenderer implements IDioramaRenderer {
             addOnShelf(rng() > 0.5 ? 'cactusTall' : 'cactusShort', 0.05, 0.2, 0.05, 0.55);
           }
         } else {
-          // Low sunlit sandy shelf with crabs, cacti, and desert foliage (NEVER blocks tiles!)
-          addOnShelf('patchSandFoliage', 0, -0.02, 0, 0.88 + rng() * 0.16);
+          // Solid raised golden-sand rock terrace so crabs & cacti ALWAYS sit on dry land (never on water!)
+          addOnShelf('rocksSandB', 0, -0.02, 0, 0.96 + rng() * 0.16);
           const roll = rng();
-          if (roll < 0.38) {
-            addOnShelf('crab', (rng() - 0.5) * 0.22, 0.14, (rng() - 0.5) * 0.22, 0.24, Math.atan2(centerX - px, centerZ - pz));
+          if (roll < 0.35 && crabsPlaced < 1) {
+            crabsPlaced++;
+            addOnShelf('crab', (rng() - 0.5) * 0.14, 0.34, (rng() - 0.5) * 0.14, 0.22, Math.atan2(centerX - px, centerZ - pz));
           } else if (roll < 0.72) {
-            addOnShelf('cactusShort', 0.08, 0.12, 0.06, 0.44);
+            addOnShelf('cactusShort', 0.08, 0.32, 0.06, 0.44);
           } else {
-            addOnShelf('rocksSandB', 0, 0.02, 0, 0.56);
+            addOnShelf('flower3Clump', 0.06, 0.32, 0.06, 0.36);
           }
         }
       } else if (level.biome === 'starlight') {
@@ -3558,12 +3560,17 @@ export class DioramaRenderer implements IDioramaRenderer {
             addOnShelf('pirateBarrel', 0.25, 0.2, 0.14, 0.55);
           }
         } else {
-          // Low pirate beach shelf with barrels, crates, cannons & crabs
-          addOnShelf('patchSandFoliage', 0, -0.02, 0, 0.9);
-          const pLow: WorldModelKey = (['pirateBarrel', 'pirateCrate', 'pirateCannon', 'crab'] as WorldModelKey[])[
-            Math.floor(rng() * 4)
+          // Solid raised sandy rock terrace with barrels, crates, cannons & crabs on dry land
+          addOnShelf('rocksSandB', 0, -0.02, 0, 0.96 + rng() * 0.14);
+          const pLow: WorldModelKey = (['pirateBarrel', 'pirateCrate', 'pirateCannon'] as WorldModelKey[])[
+            Math.floor(rng() * 3)
           ];
-          addOnShelf(pLow, 0.06, 0.14, 0.04, pLow === 'crab' ? 0.22 : 0.46, Math.atan2(centerX - px, centerZ - pz));
+          if (crabsPlaced < 1 && rng() < 0.25) {
+            crabsPlaced++;
+            addOnShelf('crab', 0.06, 0.34, 0.04, 0.22, Math.atan2(centerX - px, centerZ - pz));
+          } else {
+            addOnShelf(pLow, 0.06, 0.34, 0.04, 0.46, Math.atan2(centerX - px, centerZ - pz));
+          }
         }
       } else {
         // Crystal Ruins (Chapters 5 & 6): Lush, colorful multi-tiered sanctuary cliffs, vibrant crystal bouquets & ancient ruins!
@@ -3745,7 +3752,6 @@ export class DioramaRenderer implements IDioramaRenderer {
       addProp('rocksSandA', 0, -0.06, 0, 1.15);
       addProp(index % 2 === 0 ? 'palmDetailedStraight' : 'statueObelisk', 0.08, 0.24, -0.06, 0.58, Math.atan2(-ix, -iz));
       addProp('palmBend', -0.45, 0.2, 0.22, 0.48);
-      addProp('crab', 0.42, 0.22, 0.3, 0.24, Math.atan2(-ix, -iz));
     } else if (biome === 'starlight') {
       addProp('mountainC', 0, -0.08, 0, 0.95, rng() * Math.PI * 2, palette.cliff);
       addProp(index % 2 === 0 ? 'statueRing' : 'kaykitShrine', 0, 0.34, 0, 0.72, Math.atan2(-ix, -iz));
