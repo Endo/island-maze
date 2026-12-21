@@ -355,6 +355,8 @@ interface CachedTemplate {
 class WorldAssetLibrary {
   private loader = new GLTFLoader();
   private objLoader = new OBJLoader();
+  private texLoader = new THREE.TextureLoader();
+  private pirateColorMap: THREE.Texture | null = null;
   private cache = new Map<WorldModelKey, CachedTemplate>();
   private preloadPromise: Promise<void> | null = null;
   private isLoaded = false;
@@ -362,9 +364,23 @@ class WorldAssetLibrary {
   public preloadAll(): Promise<void> {
     if (this.preloadPromise) return this.preloadPromise;
 
+    // Preload Kenney Pirate Kit's shared colormap with cache-bust so palms, sand rocks & ships always render in full color
+    const pirateTexPromise = this.texLoader
+      .loadAsync('/models/world/pirate/Textures/colormap.png?v=2')
+      .then((tex) => {
+        tex.flipY = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        this.pirateColorMap = tex;
+      })
+      .catch(() => {
+        // Headless node tests have no DOM image loader
+      });
+
     const entries = Object.entries(MODEL_PATHS) as [WorldModelKey, string][];
-    this.preloadPromise = Promise.all(
-      entries.map(async ([key, url]) => {
+    this.preloadPromise = pirateTexPromise.then(() =>
+      Promise.all(
+        entries.map(async ([key, url]) => {
         try {
           let raw: THREE.Object3D;
           if (url.endsWith('.obj')) {
@@ -392,6 +408,11 @@ class WorldAssetLibrary {
               const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               for (const mat of mats) {
                 if (mat instanceof THREE.MeshStandardMaterial) {
+                  if (url.includes('/pirate/') && this.pirateColorMap) {
+                    mat.map = this.pirateColorMap;
+                    mat.color.setHex(0xffffff);
+                    mat.needsUpdate = true;
+                  }
                   mat.roughness = Math.max(0.55, mat.roughness);
                   mat.metalness = Math.min(0.15, mat.metalness);
                   if (mat.alphaTest > 0) {
@@ -432,6 +453,7 @@ class WorldAssetLibrary {
           // Graceful fallback if running in headless node test or missing optional asset
         }
       })
+    )
     ).then(() => {
       this.isLoaded = true;
     });
