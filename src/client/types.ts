@@ -60,7 +60,7 @@ export const VEST_COLORS: { id: string; color: string; label: { en: string; es: 
 
 export const DEFAULT_APPEARANCES: CharacterAppearance[] = [
   { species: 'fox', furPaletteId: 'classic', headbandColor: '#4d9057', vestColor: '#3b8c52' },
-  { species: 'cat', furPaletteId: 'ginger', headbandColor: 'none', vestColor: '#8d5531' },
+  { species: 'cat', furPaletteId: 'ginger', headbandColor: '#ffb703', vestColor: '#8d5531' },
   { species: 'capybara', furPaletteId: 'honey', headbandColor: '#9ba16b', vestColor: '#6b8e4e' },
 ];
 

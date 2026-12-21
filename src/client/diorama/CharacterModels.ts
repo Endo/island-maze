@@ -1401,123 +1401,190 @@ export function buildAnimalCharacterRig(
       eyeMeshes.push(eyeHolder);
     }
 
-    // Structured Matte Baseball Cap with Front Paw Print Emblem (tall 6-panel crown + arched visor!)
-    const capGroup = new THREE.Group();
-    capGroup.position.set(0, 0.284, 0.008);
-    capGroup.rotation.x = -0.08;
+    // Small Double-Folded Leather Explorer Hat (both sides turned up & pinned + sweeping top feather!)
+    const hatGroup = new THREE.Group();
+    hatGroup.position.set(0, 0.342, -0.008);
+    hatGroup.rotation.set(-0.08, 0, 0.05);
 
-    // Structured taller 6-panel cotton cap crown (proud rounded dome)
-    const capCrownGeo = trackGeo(
-      new THREE.SphereGeometry(0.186, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56)
-    );
-    const capCrown = new THREE.Mesh(capCrownGeo, headbandMat);
-    capCrown.scale.set(1.03, 1.15, 1.05);
-    capCrown.castShadow = true;
-    capGroup.add(capCrown);
+    // Compact tapered leather crown with soft pinched top
+    const crownPts = [
+      new THREE.Vector2(0.095, 0.0),
+      new THREE.Vector2(0.098, 0.025),
+      new THREE.Vector2(0.091, 0.068),
+      new THREE.Vector2(0.078, 0.104),
+      new THREE.Vector2(0.048, 0.114),
+      new THREE.Vector2(0.001, 0.106),
+    ];
+    const crownGeo = trackGeo(new THREE.LatheGeometry(crownPts, 24));
+    const crownMesh = new THREE.Mesh(crownGeo, leatherMat);
+    crownMesh.scale.set(0.96, 1, 1.08);
+    crownMesh.castShadow = true;
+    hatGroup.add(crownMesh);
 
-    // Structured cylindrical lower band rim around the base of the cap
-    const capRimGeo = trackGeo(new THREE.CylinderGeometry(0.186, 0.19, 0.044, 24, 1, true));
-    const capRim = new THREE.Mesh(capRimGeo, headbandMat);
-    capRim.scale.set(1.03, 1, 1.05);
-    capRim.position.y = 0.012;
-    capGroup.add(capRim);
+    // Sculpted solid double-folded brim: front & back dip slightly, BOTH left & right sides fold up & inward!
+    const buildFoldedLeatherBrimGeo = (): THREE.BufferGeometry => {
+      const segU = 44;
+      const segR = 6;
+      const halfThick = 0.007;
 
-    // Subtle 6-panel stitched seam ribs radiating down from the top button
-    const seamCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.214, 0),
-      new THREE.Vector3(0, 0.175, -0.115),
-      new THREE.Vector3(0, 0.085, -0.186),
-      new THREE.Vector3(0, 0.008, -0.194),
-    ]);
-    const seamGeo = trackGeo(new THREE.TubeGeometry(seamCurve, 12, 0.0032, 5, false));
-    for (let i = 0; i < 6; i++) {
-      const seam = new THREE.Mesh(seamGeo, darkLeatherMat);
-      seam.rotation.y = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      capGroup.add(seam);
-    }
+      const evalBrimPoint = (theta: number, rNorm: number, sideSign: number): THREE.Vector3 => {
+        const sinT = Math.sin(theta); // ±1 at left/right sides (±X)
+        const cosT = Math.cos(theta); // -1 at front (-Z), +1 at back (+Z)
+        const sideWeight = Math.pow(Math.abs(sinT), 1.65); // strong fold on both sides
+        const frontBackWeight = Math.pow(Math.abs(cosT), 2.0);
 
-    // Top cap button (squatchee)
-    const capTopBtnGeo = trackGeo(new THREE.SphereGeometry(0.024, 10, 8));
-    const capTopBtn = new THREE.Mesh(capTopBtnGeo, stitchMat);
-    capTopBtn.scale.set(1.12, 0.62, 1.12);
-    capTopBtn.position.set(0, 0.214, 0);
-    capGroup.add(capTopBtn);
+        const rIn = 0.088;
+        const rOut = 0.168 + 0.022 * frontBackWeight;
+        const baseR = rIn + (rOut - rIn) * rNorm;
 
-    // Arched curved front baseball visor / brim extending boldly forward (-Z)
-    const brimShape = new THREE.Shape();
-    brimShape.moveTo(-0.158, 0);
-    brimShape.quadraticCurveTo(-0.168, 0.125, -0.095, 0.185);
-    brimShape.quadraticCurveTo(0, 0.214, 0.095, 0.185);
-    brimShape.quadraticCurveTo(0.168, 0.125, 0.158, 0);
-    brimShape.quadraticCurveTo(0, 0.032, -0.158, 0);
+        // Progressive upward + inward curl on both left and right sides
+        const curlT = Math.pow(rNorm, 1.45) * sideWeight;
+        const radialPullIn = 0.048 * curlT;
+        const r = Math.max(rIn * 0.92, baseR - radialPullIn);
 
-    const brimGeo = trackGeo(
-      new THREE.ExtrudeGeometry(brimShape, {
-        depth: 0.02,
-        bevelEnabled: true,
-        bevelThickness: 0.006,
-        bevelSize: 0.006,
-        bevelSegments: 2,
-      })
-    );
-    brimGeo.rotateX(-Math.PI / 2);
-    // Curve the visor edges gently downward like a real structured baseball cap bill!
-    const brimPos = brimGeo.attributes.position;
-    for (let i = 0; i < brimPos.count; i++) {
-      const bx = brimPos.getX(i);
-      const bz = brimPos.getZ(i);
-      const archDrop = -(bx * bx) * 1.45 - Math.max(0, -bz) * 0.08;
-      brimPos.setY(i, brimPos.getY(i) + archDrop);
-    }
-    brimGeo.computeVertexNormals();
+        const foldLiftY = 0.082 * curlT;
+        const frontBackDipY = -0.016 * Math.pow(rNorm, 1.3) * frontBackWeight;
+        const y = 0.012 + foldLiftY + frontBackDipY;
 
-    const brimMesh = new THREE.Mesh(brimGeo, headbandMat);
-    brimMesh.position.set(0, 0.028, -0.148);
+        // Approximate surface normal for clean solid thickness
+        const x = r * sinT;
+        const z = r * cosT;
+        const nx = -sinT * curlT * 0.72;
+        const ny = 1.0 - curlT * 0.45;
+        const nz = cosT * frontBackWeight * 0.18;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+
+        return new THREE.Vector3(
+          x + (nx / nLen) * halfThick * sideSign,
+          y + (ny / nLen) * halfThick * sideSign,
+          z + (nz / nLen) * halfThick * sideSign,
+        );
+      };
+
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const stride = segU + 1;
+
+      // Top face (sideSign = +1)
+      for (let ir = 0; ir <= segR; ir++) {
+        const rNorm = ir / segR;
+        for (let iu = 0; iu <= segU; iu++) {
+          const theta = (iu / segU) * Math.PI * 2;
+          const p = evalBrimPoint(theta, rNorm, 1);
+          positions.push(p.x, p.y, p.z);
+        }
+      }
+      // Bottom face (sideSign = -1)
+      const botOffset = (segR + 1) * stride;
+      for (let ir = 0; ir <= segR; ir++) {
+        const rNorm = ir / segR;
+        for (let iu = 0; iu <= segU; iu++) {
+          const theta = (iu / segU) * Math.PI * 2;
+          const p = evalBrimPoint(theta, rNorm, -1);
+          positions.push(p.x, p.y, p.z);
+        }
+      }
+
+      // Top triangles (outward +Y)
+      for (let ir = 0; ir < segR; ir++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = ir * stride + iu;
+          const b = a + 1;
+          const c = (ir + 1) * stride + iu;
+          const d = c + 1;
+          indices.push(a, c, d, a, d, b);
+        }
+      }
+      // Bottom triangles (outward -Y)
+      for (let ir = 0; ir < segR; ir++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = botOffset + ir * stride + iu;
+          const b = a + 1;
+          const c = botOffset + (ir + 1) * stride + iu;
+          const d = c + 1;
+          indices.push(a, d, c, a, b, d);
+        }
+      }
+      // Outer rim stitch connecting top edge (ir=segR) to bottom edge
+      const topOuterStart = segR * stride;
+      const botOuterStart = botOffset + segR * stride;
+      for (let iu = 0; iu < segU; iu++) {
+        const tA = topOuterStart + iu;
+        const tB = tA + 1;
+        const bA = botOuterStart + iu;
+        const bB = bA + 1;
+        indices.push(tA, bA, bB, tA, bB, tB);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const brimMesh = new THREE.Mesh(trackGeo(buildFoldedLeatherBrimGeo()), darkLeatherMat);
     brimMesh.castShadow = true;
-    capGroup.add(brimMesh);
+    hatGroup.add(brimMesh);
 
-    // Subtle dark underside trim on the visor
-    const underBrim = new THREE.Mesh(brimGeo, darkLeatherMat);
-    underBrim.scale.set(0.97, 0.65, 0.97);
-    underBrim.position.set(0, 0.018, -0.148);
-    capGroup.add(underBrim);
+    // Colored Hatband Ribbon (uses selectable Head Gear swatch) + Mini Brass Front-Left Buckle
+    const hatBandGeo = trackGeo(new THREE.CylinderGeometry(0.097, 0.102, 0.025, 24));
+    const hatBand = new THREE.Mesh(hatBandGeo, headbandMat);
+    hatBand.scale.set(0.96, 1, 1.08);
+    hatBand.position.y = 0.026;
+    hatGroup.add(hatBand);
 
-    // Back snapback adjustment strap
-    const snapStrapGeo = trackGeo(new RoundedBoxGeometry(0.115, 0.026, 0.02, 1, 0.006));
-    const snapStrap = new THREE.Mesh(snapStrapGeo, darkLeatherMat);
-    snapStrap.position.set(0, 0.024, 0.194);
-    capGroup.add(snapStrap);
+    const hatBuckleGeo = trackGeo(new RoundedBoxGeometry(0.026, 0.028, 0.012, 1, 0.004));
+    const hatBuckle = new THREE.Mesh(hatBuckleGeo, goldMat);
+    hatBuckle.position.set(-0.044, 0.027, -0.101);
+    hatBuckle.rotation.y = 0.42;
+    hatGroup.add(hatBuckle);
 
-    // Cute Little Paw Print Emblem centered upright on the structured front panel!
-    const pawEmblem = new THREE.Group();
-    pawEmblem.position.set(0, 0.095, -0.184);
-    pawEmblem.rotation.x = -0.22;
-
-    const patchGeo = trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.01, 16));
-    patchGeo.rotateX(Math.PI / 2);
-    const patch = new THREE.Mesh(patchGeo, whiteMat);
-    pawEmblem.add(patch);
-
-    const mainPadGeo = trackGeo(new THREE.SphereGeometry(0.018, 10, 8));
-    const mainPad = new THREE.Mesh(mainPadGeo, darkLeatherMat);
-    mainPad.scale.set(1.15, 0.92, 0.35);
-    mainPad.position.set(0, -0.008, -0.007);
-    pawEmblem.add(mainPad);
-
-    const toeBeanGeo = trackGeo(new THREE.SphereGeometry(0.009, 8, 8));
-    for (const [bx, by] of [
-      [-0.019, 0.011],
-      [0, 0.019],
-      [0.019, 0.011],
-    ] as const) {
-      const bean = new THREE.Mesh(toeBeanGeo, darkLeatherMat);
-      bean.scale.set(0.95, 1.15, 0.35);
-      bean.position.set(bx, by, -0.007);
-      pawEmblem.add(bean);
+    // Two tiny brass pins holding BOTH folded-up sides neatly to the crown
+    const pinStudGeo = trackGeo(new THREE.SphereGeometry(0.011, 8, 8));
+    for (const side of [-1, 1] as const) {
+      const pin = new THREE.Mesh(pinStudGeo, goldMat);
+      pin.position.set(side * 0.122, 0.072, 0.0);
+      pin.scale.set(0.55, 1, 1);
+      hatGroup.add(pin);
     }
-    capGroup.add(pawEmblem);
 
-    headbandGroup.add(capGroup);
+    // Sweeping Explorer Plume Feather arching gracefully over the top of the hat!
+    const plumeGroup = new THREE.Group();
+    plumeGroup.position.set(0.068, 0.055, -0.022);
+    plumeGroup.rotation.set(-0.1, 0.24, -0.22);
+
+    const quillCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.018, 0.068, 0.018),
+      new THREE.Vector3(0.012, 0.132, 0.072),
+      new THREE.Vector3(-0.014, 0.156, 0.148),
+      new THREE.Vector3(-0.036, 0.138, 0.205),
+    ]);
+    const quillGeo = trackGeo(new THREE.TubeGeometry(quillCurve, 14, 0.0045, 6, false));
+    const quillMesh = new THREE.Mesh(quillGeo, stitchMat);
+    plumeGroup.add(quillMesh);
+
+    const vaneGeo = trackGeo(new THREE.SphereGeometry(0.034, 10, 8));
+    const vaneSpecs = [
+      { t: 0.34, sx: 0.38, sy: 1.45, sz: 0.95, mat: headbandMat },
+      { t: 0.56, sx: 0.42, sy: 1.65, sz: 1.12, mat: headbandMat },
+      { t: 0.78, sx: 0.36, sy: 1.45, sz: 1.0, mat: headbandMat },
+      { t: 0.94, sx: 0.28, sy: 1.08, sz: 0.8, mat: furAccentMat },
+    ];
+    for (const vs of vaneSpecs) {
+      const pt = quillCurve.getPoint(vs.t);
+      const tan = quillCurve.getTangent(vs.t);
+      const vane = new THREE.Mesh(vaneGeo, vs.mat);
+      vane.position.copy(pt);
+      vane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+      vane.scale.set(vs.sx, vs.sy, vs.sz);
+      vane.castShadow = true;
+      plumeGroup.add(vane);
+    }
+    hatGroup.add(plumeGroup);
+
+    headbandGroup.add(hatGroup);
 
     // Perky Wide-Base Pointed Cat Ears with Soft Pink Inner Ears
     earsGroup.position.set(0, 0.295, 0.01);
