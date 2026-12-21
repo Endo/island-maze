@@ -1091,9 +1091,13 @@ export class GameApp {
     if (tutorial.guidedStages?.length) {
       for (const stage of tutorial.guidedStages) {
         const arr = this.getTrackArray(stage.track);
-        const firstMissingIndex = stage.expectedActions.findIndex(
-          (expected, i) => arr[i]?.action !== expected,
-        );
+        const firstMissingIndex = stage.expectedActions.findIndex((expected, i) => {
+          const reqCond = stage.expectedConditions?.[i];
+          return (
+            arr[i]?.action !== expected ||
+            (reqCond !== undefined && arr[i]?.condition !== reqCond)
+          );
+        });
         if (firstMissingIndex !== -1) {
           return { mode: 'guided-stage', stage, firstMissingIndex };
         }
@@ -1390,10 +1394,15 @@ export class GameApp {
             ${lvl.allowedSignals
               .map((sig) => {
                 const isActive = activeSignal === sig;
+                const isSpotSignal =
+                  guided.mode === 'guided-stage' &&
+                  guided.stage.highlightSignal === sig &&
+                  !isActive;
                 const isTut = tutorialHighlight === sig && guided.mode === 'none';
+                const showPointer = isSpotSignal || isTut;
                 return `
-                  <button type="button" class="rune-pill glossy-3d is-${sig} ${isActive ? 'is-active' : ''} ${isTut ? 'is-tutorial-highlight' : ''}" data-signal="${sig}">
-                    ${isTut ? renderFloatingPointerSvg() : ''}
+                  <button type="button" class="rune-pill glossy-3d is-${sig} ${isActive ? 'is-active' : ''} ${isTut ? 'is-tutorial-highlight' : ''} ${isSpotSignal ? 'is-spotlight-target' : ''}" data-signal="${sig}">
+                    ${showPointer ? renderFloatingPointerSvg() : ''}
                     ${renderSignalShapeSvg(sig, 11)}
                     <span>${escapeHtml(t.signals[sig])}</span>
                   </button>
@@ -1420,8 +1429,13 @@ export class GameApp {
         const isTotemCall = action === 'call1' || action === 'call2';
         const isBlockedNested = isTotemCall && editingTotemTrack && !allowNestedTotems;
         const isTut = !isBlockedNested && tutorialHighlight === action && guided.mode === 'none';
+        const waitingForSignal =
+          guided.mode === 'guided-stage' &&
+          Boolean(guided.stage.highlightSignal) &&
+          activeSignal !== guided.stage.highlightSignal;
         const isSpotTarget =
           !isBlockedNested &&
+          !waitingForSignal &&
           ((guided.mode === 'select-actions' && action === (tutorialHighlight ?? 'forward')) ||
             (guided.mode === 'guided-stage' && action === guided.stage.highlightAction));
         const showPointer = isSpotTarget || isTut;

@@ -65,7 +65,9 @@ export type BiomeTheme = 'meadow' | 'lagoon' | 'autumn' | 'crystal' | 'oasis' | 
 export interface GuidedTutorialStage {
   track: TrackId;
   expectedActions: ActionKind[];
-  highlightAction: ActionKind;
+  expectedConditions?: (SignalColor | undefined)[];
+  highlightAction?: ActionKind;
+  highlightSignal?: SignalColor;
   en: string;
   es: string;
 }
