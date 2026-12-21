@@ -868,7 +868,21 @@ export class GameApp {
     this.turntablePreview?.setAppearance(updated);
     if (!this.showStartScreen) {
       this.renderHud();
-      this.renderStageOverlay();
+      const bustHtml = renderCharacterBustSvg(updated);
+      const bustSig = `${updated.species}|${updated.furPaletteId}|${updated.headbandColor}|${updated.vestColor}`;
+      const tutorialBust = this.tutorialHostEl.querySelector<HTMLElement>('.bust-portrait-frame');
+      if (tutorialBust) {
+        tutorialBust.innerHTML = bustHtml;
+        this.lastBustSignature = bustSig;
+      }
+      const hintBannerAvatar = this.stageOverlayEl.querySelector<HTMLElement>('.hint-banner-avatar');
+      if (hintBannerAvatar) {
+        hintBannerAvatar.innerHTML = bustHtml;
+      }
+      const pathAvatar = this.dockContentEl.querySelector<HTMLElement>('[data-path-avatar]');
+      if (pathAvatar) {
+        pathAvatar.innerHTML = renderSpeciesBadgeSvg(updated, 19);
+      }
     }
     if (this.openModal === 'wardrobe') {
       this.renderCustomizerControls();
@@ -1371,7 +1385,7 @@ export class GameApp {
       let badgeHtml = '';
       if (track === 'main' && hasRoutines) {
         badgeHtml = `<div class="track-label-pill is-main glossy-3d" title="${escapeHtml(t.tracks.main)}">
-          ${renderSpeciesBadgeSvg(save.appearance, 19)}
+          <span data-path-avatar style="display:inline-flex;align-items:center">${renderSpeciesBadgeSvg(save.appearance, 19)}</span>
           <span>${escapeHtml(t.tracks.main)}</span>
         </div>`;
       } else if (track === 'r1') {
