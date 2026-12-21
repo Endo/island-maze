@@ -565,6 +565,46 @@ export class SoundManager {
     });
   }
 
+  playSwitchClick(): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // 1. Crisp mechanical latch click
+    this.playTone(ctx, {
+      type: 'triangle',
+      startFreq: 1480,
+      endFreq: 560,
+      startTime: now,
+      duration: 0.028,
+      peakGain: 0.14,
+      attack: 0.002,
+      filterFreq: 2400,
+    });
+    // 2. Weighted stone/metal plunger clunk
+    this.playTone(ctx, {
+      type: 'sine',
+      startFreq: 250,
+      endFreq: 96,
+      startTime: now + 0.018,
+      duration: 0.085,
+      peakGain: 0.18,
+      attack: 0.004,
+      filterFreq: 520,
+    });
+    // 3. Subtle tactile confirmation chime
+    this.playTone(ctx, {
+      type: 'sine',
+      startFreq: 587.33,
+      endFreq: 783.99,
+      startTime: now + 0.055,
+      duration: 0.11,
+      peakGain: 0.075,
+      attack: 0.005,
+    });
+  }
+
   playBouncePad(): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();

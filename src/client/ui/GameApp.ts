@@ -684,6 +684,12 @@ export class GameApp {
         if (!prevSnap.bonusCollected && snap.bonusCollected) {
           this.sound.playGemPickup();
         }
+        if (
+          prevSnap.bridgeOpen[1] !== snap.bridgeOpen[1] ||
+          prevSnap.bridgeOpen[2] !== snap.bridgeOpen[2]
+        ) {
+          window.setTimeout(() => this.sound.playSwitchClick(), 95);
+        }
         if (snap.status === 'failed_hazard') {
           this.sound.playWaterSplash();
         } else if (snap.player.leaped || snap.twin?.leaped) {

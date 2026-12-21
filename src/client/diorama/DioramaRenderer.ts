@@ -1082,17 +1082,17 @@ export class DioramaRenderer implements IDioramaRenderer {
       const nextPressed = pressedByPlayer || pressedByTwin || pressedByBlock;
       const changed = nextPressed !== sw.isPressed;
       sw.isPressed = nextPressed;
-      sw.targetY = nextPressed ? 0.022 : 0.072;
+      sw.targetY = nextPressed ? 0.036 : 0.145;
 
       if (durationMs <= 0) {
         sw.delayRemaining = 0;
         sw.currentY = sw.targetY;
         sw.padGroup.position.y = sw.currentY;
-        sw.padMat.emissiveIntensity = nextPressed ? 0.72 : 0.24;
+        sw.padMat.emissiveIntensity = nextPressed ? 0.78 : 0.22;
       } else if (changed) {
-        // Wait until hero/block reaches the switch before pressing down (shorter delay when releasing)
+        // Brief landing beat before gradual mechanical press-down
         sw.delayRemaining = nextPressed
-          ? Math.min(0.18, (durationMs / 1000) * 0.54)
+          ? Math.min(0.11, (durationMs / 1000) * 0.34)
           : Math.min(0.08, (durationMs / 1000) * 0.25);
       }
     }
@@ -1947,42 +1947,83 @@ export class DioramaRenderer implements IDioramaRenderer {
   ): void {
     const chColor = CHANNEL_COLORS[channel];
 
-    // Clean, standalone raised pressure switch plate sitting directly on the stone tile
-    // (no clunky grey box or plain corner dots!)
-    const padGroup = new THREE.Group();
-    padGroup.position.set(wx, 0.072, wz);
+    // 1. Stationary chamfered dark-bronze socket collar anchored to the stone tile
+    //    (stays fixed while the raised button plunges down into it!)
+    const socketGroup = new THREE.Group();
+    socketGroup.position.set(wx, 0.008, wz);
 
-    // Subtle recessed base skirt directly beneath the plate so its press-down travel reads clearly
-    const skirtGeo = this.trackGeo(new RoundedBoxGeometry(0.50, 0.05, 0.50, 2, 0.02));
-    const skirtMat = this.trackMat(
+    const collarGeo = this.trackGeo(new THREE.CylinderGeometry(0.32, 0.365, 0.052, 8));
+    const collarMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: chColor,
-        roughness: 0.65,
+        color: 0x3b4754,
+        roughness: 0.52,
+        metalness: 0.42,
+        flatShading: true,
+      })
+    );
+    const collar = new THREE.Mesh(collarGeo, collarMat);
+    collar.position.y = 0.026;
+    collar.rotation.y = Math.PI / 8;
+    collar.castShadow = true;
+    collar.receiveShadow = true;
+    socketGroup.add(collar);
+
+    // Dark recessed well inside the socket so the vertical plunge travel reads clearly
+    const wellGeo = this.trackGeo(new THREE.CylinderGeometry(0.275, 0.275, 0.014, 8));
+    const wellMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x182028,
+        roughness: 0.85,
         metalness: 0.1,
       })
     );
-    skirtMat.color.multiplyScalar(0.58);
-    const skirt = new THREE.Mesh(skirtGeo, skirtMat);
-    skirt.position.y = -0.042;
-    padGroup.add(skirt);
+    const well = new THREE.Mesh(wellGeo, wellMat);
+    well.position.y = 0.05;
+    well.rotation.y = Math.PI / 8;
+    socketGroup.add(well);
+    this.worldGroup.add(socketGroup);
 
-    // Main raised beveled colored pressure switch plate
-    const padGeo = this.trackGeo(new RoundedBoxGeometry(0.56, 0.072, 0.56, 2, 0.026));
+    // 2. Chunky raised 3D plunger button (clearly elevated above the socket when unpressed!)
+    const padGroup = new THREE.Group();
+    padGroup.position.set(wx, 0.145, wz);
+
+    // Darker colored vertical piston wall underneath the cap so height & depression are unmistakable
+    const stemGeo = this.trackGeo(new THREE.CylinderGeometry(0.245, 0.255, 0.12, 8));
+    const stemMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: chColor,
+        roughness: 0.58,
+        metalness: 0.18,
+        flatShading: true,
+      })
+    );
+    stemMat.color.multiplyScalar(0.56);
+    const stem = new THREE.Mesh(stemGeo, stemMat);
+    stem.position.y = -0.052;
+    stem.rotation.y = Math.PI / 8;
+    stem.castShadow = true;
+    padGroup.add(stem);
+
+    // Raised beveled octagonal push-cap
+    const padGeo = this.trackGeo(new THREE.CylinderGeometry(0.255, 0.28, 0.058, 8));
     const padMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: chColor,
         emissive: chColor,
-        emissiveIntensity: 0.24,
-        roughness: 0.34,
-        metalness: 0.06,
+        emissiveIntensity: 0.22,
+        roughness: 0.3,
+        metalness: 0.08,
+        flatShading: true,
       })
     );
     const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.y = 0.022;
+    pad.rotation.y = Math.PI / 8;
     pad.castShadow = true;
     pad.receiveShadow = true;
     padGroup.add(pad);
 
-    // Crisp luminous diamond switch emblem on top
+    // Crisp luminous diamond switch emblem on the cap top
     const iconMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xf4fbff,
@@ -1991,16 +2032,16 @@ export class DioramaRenderer implements IDioramaRenderer {
         roughness: 0.28,
       })
     );
-    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.135, 0.175, 4));
+    const ringGeo = this.trackGeo(new THREE.RingGeometry(0.11, 0.145, 4));
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, iconMat);
-    ring.position.y = 0.038;
+    ring.position.y = 0.053;
     padGroup.add(ring);
 
-    const centerDotGeo = this.trackGeo(new THREE.BoxGeometry(0.095, 0.014, 0.095));
+    const centerDotGeo = this.trackGeo(new THREE.BoxGeometry(0.082, 0.014, 0.082));
     const centerDot = new THREE.Mesh(centerDotGeo, iconMat);
     centerDot.rotation.y = Math.PI / 4;
-    centerDot.position.y = 0.039;
+    centerDot.position.y = 0.054;
     padGroup.add(centerDot);
 
     this.worldGroup.add(padGroup);
@@ -2011,8 +2052,8 @@ export class DioramaRenderer implements IDioramaRenderer {
       padGroup,
       padMat,
       isPressed: false,
-      currentY: 0.072,
-      targetY: 0.072,
+      currentY: 0.145,
+      targetY: 0.145,
       delayRemaining: 0,
     });
   }
@@ -4687,9 +4728,9 @@ export class DioramaRenderer implements IDioramaRenderer {
       t = this.transitionElapsed;
     }
 
-    // 7. Pressure switches smooth mechanical descent & glow + delayed bridge activation
+    // 7. Pressure switches gradual weighted mechanical descent & glow + delayed bridge activation
     const envLerp = 1 - Math.exp(-dt * 12);
-    const switchLerp = 1 - Math.exp(-dt * 20);
+    const switchLerp = 1 - Math.exp(-dt * 9.5);
     for (const sw of this.switchTiles) {
       if (sw.delayRemaining > 0) {
         sw.delayRemaining = Math.max(0, sw.delayRemaining - dt);
@@ -4697,7 +4738,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
       sw.currentY += (sw.targetY - sw.currentY) * switchLerp;
       sw.padGroup.position.y = sw.currentY;
-      const targetGlow = sw.isPressed ? 0.72 : 0.24;
+      const targetGlow = sw.isPressed ? 0.78 : 0.22;
       sw.padMat.emissiveIntensity += (targetGlow - sw.padMat.emissiveIntensity) * switchLerp;
     }
 
