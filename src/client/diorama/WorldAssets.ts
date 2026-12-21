@@ -282,6 +282,7 @@ const WEATHERED_TERRAIN_KEYS = new Set<WorldModelKey>([
   'rocksSandA',
   'rocksSandB',
   'patchSandFoliage',
+  'stoneLamp',
 ]);
 
 function applyTerrainWeathering(mat: THREE.MeshStandardMaterial): void {

@@ -3479,28 +3479,68 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
       } else if (level.biome === 'starlight') {
-        // Jungle Temple / Twin Totems Sanctuary (Chapter 8): Carved totems, serpent statues, tiki torches & jade crystals!
+        // Starlight Sanctuary (Chapter 8 — Twin Totems): Polished Kenney & KayKit ancient stone ruins,
+        // carved obelisks, standing stone rings, shrines, glowing lanterns & luminous starlight crystals!
+        const starPalette = [
+          { color: 0x56cfe1, emissive: 0x0ea5e9 }, // Starlight Cyan
+          { color: 0x818cf8, emissive: 0x4f46e5 }, // Twilight Indigo
+          { color: 0xfde047, emissive: 0xca8a04 }, // Astral Gold
+        ];
+        const addStarCrystal = (cx: number, cy: number, cz: number, sc: number) => {
+          const pick = starPalette[Math.floor(rng() * starPalette.length)];
+          const cMat = this.trackMat(
+            new THREE.MeshStandardMaterial({
+              color: pick.color,
+              emissive: pick.emissive,
+              emissiveIntensity: 0.72,
+              roughness: 0.16,
+              metalness: 0.25,
+            })
+          );
+          for (let k = 0; k < 2; k++) {
+            const spire = new THREE.Mesh(crystalShardGeo, cMat);
+            const hs = (k === 0 ? 1.7 : 1.1) * sc;
+            const ws = (k === 0 ? 0.78 : 0.56) * sc;
+            spire.scale.set(ws, hs, ws);
+            spire.position.set(cx + k * 0.1, cy + hs * 0.07, cz - k * 0.08);
+            spire.rotation.set(k === 0 ? 0.06 : -0.28, rng() * Math.PI, k === 0 ? -0.05 : 0.24);
+            spire.castShadow = true;
+            group.add(spire);
+          }
+        };
+
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.68) {
           landmarkPlaced = true;
-          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24, rng() * Math.PI * 2, palette.cliff);
-          const templeLandmark: WorldModelKey = (['totemPole', 'serpentStatue', 'stoneHead', 'kaykitShrine'] as WorldModelKey[])[
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.26, rng() * Math.PI * 2, varyCliffTint());
+          const starLandmark: WorldModelKey = (['statueRing', 'kaykitShrine', 'wallDoorwayRound', 'fountainRound'] as WorldModelKey[])[
             Math.floor(rng() * 4)
           ];
-          addOnShelf(templeLandmark, 0, 0.24, 0, templeLandmark === 'kaykitShrine' ? 0.56 : 0.48, Math.atan2(centerX - px, centerZ - pz));
-          addOnShelf('tikiTorch', 0.34, 0.24, 0.2, 0.44);
+          const sc = starLandmark === 'fountainRound' ? 0.42 : starLandmark === 'wallDoorwayRound' ? 0.64 : 0.68;
+          addOnShelf(starLandmark, 0, 0.26, 0, sc, Math.atan2(centerX - px, centerZ - pz));
+          const lant = addOnShelf('lantern', 0.36, 0.26, 0.2, 0.42);
+          if (lant) {
+            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+            orb.position.set(0.36, 0.74, 0.2);
+            group.add(orb);
+          }
+          addStarCrystal(-0.34, 0.28, 0.16, 0.95);
         } else if (useTallBackFeature) {
-          addOnShelf(rng() > 0.5 ? 'hillSingleA' : 'mountainC', 0, -0.04, 0, 0.92, rng() * Math.PI * 2, palette.cliff);
-          const prop: WorldModelKey = (['totemPole', 'templePillar', 'bananaPlant', 'smallShrine', 'explorerTent'] as WorldModelKey[])[
-            Math.floor(rng() * 5)
-          ];
-          addOnShelf(prop, -0.06, 0.24, -0.06, prop === 'explorerTent' ? 0.42 : 0.46);
-        } else {
-          // Low temple terrace with jade crystals, giant ferns, stone lamps & broken pillars
-          addOnShelf('hillSingleB', 0, -0.05, 0, 1.02 + rng() * 0.18, rng() * Math.PI * 2, palette.cliff);
-          const lowProp: WorldModelKey = (['jadeCrystal', 'giantFern', 'templePillarBroken', 'stoneLamp'] as WorldModelKey[])[
+          addOnShelf(rng() > 0.45 ? 'mountainC' : 'hillSingleA', 0, -0.04, 0, 0.92, rng() * Math.PI * 2, varyCliffTint());
+          const ruinProp: WorldModelKey = (['statueObelisk', 'wallArch', 'pillarStone', 'wallBroken'] as WorldModelKey[])[
             Math.floor(rng() * 4)
           ];
-          addOnShelf(lowProp, 0.05, 0.22, 0.05, lowProp === 'giantFern' ? 0.4 : 0.36);
+          addOnShelf(ruinProp, -0.04, 0.26, -0.04, ruinProp === 'statueObelisk' ? 0.65 : 0.54);
+          addStarCrystal(0.28, 0.28, 0.18, 0.85);
+        } else {
+          // Low weathered temple terrace with stone pillars, wildflowers & starlight shards
+          addOnShelf('hillSingleB', 0, -0.05, 0, 1.06 + rng() * 0.18, rng() * Math.PI * 2, varyCliffTint());
+          if (rng() < 0.55) {
+            addOnShelf('pillarStone', -0.14, 0.22, -0.08, 0.46);
+          } else {
+            addOnShelf('rockSingleD', -0.14, 0.2, -0.06, 0.65, rng() * Math.PI * 2, varyCliffTint());
+          }
+          addOnShelf(rng() > 0.45 ? 'flower1Clump' : 'bushSmallFlowers', 0.2, 0.22, 0.14, rng() > 0.45 ? 0.36 : 0.22);
+          addStarCrystal(0.08, 0.24, -0.16, 0.72);
         }
       } else if (level.biome === 'pirate') {
         // Pirate Cove (Chapter 9 — Twin Spirits): Wooden docks, pirate flags, barrels, crates, cannons & bent palms!
@@ -3707,10 +3747,15 @@ export class DioramaRenderer implements IDioramaRenderer {
       addProp('palmBend', -0.45, 0.2, 0.22, 0.48);
       addProp('crab', 0.42, 0.22, 0.3, 0.24, Math.atan2(-ix, -iz));
     } else if (biome === 'starlight') {
-      addProp('hillSingleA', 0, -0.06, 0, 1.38, rng() * Math.PI * 2, palette.cliff);
-      addProp(index % 2 === 0 ? 'stepPyramid' : 'templeGate', 0, 0.24, 0, 0.55, Math.atan2(-ix, -iz));
-      addProp('giantLily', 0.98, 0.04, 0.42, 0.65);
-      addProp('tikiTorch', -0.46, 0.24, 0.24, 0.44);
+      addProp('mountainC', 0, -0.08, 0, 0.95, rng() * Math.PI * 2, palette.cliff);
+      addProp(index % 2 === 0 ? 'statueRing' : 'kaykitShrine', 0, 0.34, 0, 0.72, Math.atan2(-ix, -iz));
+      const lant = addProp('lantern', 0.44, 0.3, 0.22, 0.44);
+      if (lant) {
+        const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+        orb.position.set(0.44, 0.78, 0.22);
+        islet.add(orb);
+      }
+      addProp('waterlilyA', -0.92, 0.045, 0.38, 1.45);
     } else if (biome === 'pirate') {
       // Iconic Pirate Ships moored offshore & weathered shipwrecks in the surrounding sea!
       if (index % 2 === 0) {
