@@ -75,22 +75,8 @@ export type WorldModelKey =
   | 'pirateBarrel'
   | 'pirateCrate'
   | 'pirateCannon'
-  // LowPoly Jungle Temple (Ch 8 Twin Totems Sanctuary)
-  | 'totemPole'
-  | 'stepPyramid'
-  | 'serpentStatue'
-  | 'stoneHead'
-  | 'templeGate'
-  | 'smallShrine'
+  // KayKit Shrine (Ch 8 Starlight Sanctuary)
   | 'kaykitShrine'
-  | 'jadeCrystal'
-  | 'tikiTorch'
-  | 'bananaPlant'
-  | 'giantFern'
-  | 'giantLily'
-  | 'templePillar'
-  | 'templePillarBroken'
-  | 'explorerTent'
   // Kenney Nature Kit + Crab + Autumn extras
   | 'cactusShort'
   | 'cactusTall'
@@ -179,22 +165,8 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
   pirateBarrel: '/models/world/pirate/barrel.glb',
   pirateCrate: '/models/world/pirate/crate.glb',
   pirateCannon: '/models/world/pirate/cannon.glb',
-  // LowPoly Jungle Temple
-  totemPole: '/models/world/temple/totem_pole.glb',
-  stepPyramid: '/models/world/temple/step_pyramid.glb',
-  serpentStatue: '/models/world/temple/serpent_statue.glb',
-  stoneHead: '/models/world/temple/stone_head.glb',
-  templeGate: '/models/world/temple/temple_gate.glb',
-  smallShrine: '/models/world/temple/small_shrine.glb',
+  // KayKit Shrine
   kaykitShrine: '/models/world/temple/kaykit-shrine.glb',
-  jadeCrystal: '/models/world/temple/jade_crystal.glb',
-  tikiTorch: '/models/world/temple/tiki_torch.glb',
-  bananaPlant: '/models/world/temple/banana_plant.glb',
-  giantFern: '/models/world/temple/giant_fern.glb',
-  giantLily: '/models/world/temple/giant_lily.glb',
-  templePillar: '/models/world/temple/pillar_standing.glb',
-  templePillarBroken: '/models/world/temple/pillar_broken.glb',
-  explorerTent: '/models/world/temple/explorer_tent.glb',
   // Kenney Nature Kit + Crab + Autumn extras
   cactusShort: '/models/world/nature-extra/cactus_short.glb',
   cactusTall: '/models/world/nature-extra/cactus_tall.glb',
@@ -229,22 +201,8 @@ const NORMALIZED_TARGET_SPAN: Partial<Record<WorldModelKey, number>> = {
   pirateBarrel: 0.9,
   pirateCrate: 0.9,
   pirateCannon: 1.1,
-  // LowPoly Jungle Temple
-  totemPole: 1.8,
-  stepPyramid: 2.4,
-  serpentStatue: 1.6,
-  stoneHead: 1.5,
-  templeGate: 2.2,
-  smallShrine: 1.4,
+  // KayKit Shrine
   kaykitShrine: 1.6,
-  jadeCrystal: 1.1,
-  tikiTorch: 1.3,
-  bananaPlant: 1.5,
-  giantFern: 1.3,
-  giantLily: 1.2,
-  templePillar: 1.7,
-  templePillarBroken: 1.2,
-  explorerTent: 1.5,
   // Nature extra + Crab + Autumn extra
   cactusShort: 1.1,
   cactusTall: 1.5,
