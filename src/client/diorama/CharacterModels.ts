@@ -32,7 +32,32 @@ export interface AnimalRigResult {
   eyeMeshes: THREE.Object3D[];
   materials: AnimalRigMaterials;
   applyColors: (appearance: CharacterAppearance) => void;
+  updateAura?: (time: number) => void;
   dispose: () => void;
+}
+
+let sharedSpiritAuraTex: THREE.CanvasTexture | null = null;
+function getSpiritAuraTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (sharedSpiritAuraTex) return sharedSpiritAuraTex;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 4, half, half, half);
+  grad.addColorStop(0.0, 'rgba(130, 228, 255, 0.44)');
+  grad.addColorStop(0.4, 'rgba(72, 192, 255, 0.26)');
+  grad.addColorStop(0.7, 'rgba(42, 152, 255, 0.09)');
+  grad.addColorStop(1.0, 'rgba(32, 130, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  sharedSpiritAuraTex = tex;
+  return tex;
 }
 
 function resolveFurPalette(appearance: CharacterAppearance): FurPalette {
@@ -337,37 +362,130 @@ export function buildAnimalCharacterRig(
     root.add(arrowMesh);
   }
 
-  // Soft ethereal blue spectral aura ring & ground glow under Twin Spirit
+  // Soft ethereal blue body-hugging spectral aura & orbiting wisps around Twin Spirit
+  let updateAura: ((time: number) => void) | undefined;
   if (isTwin) {
-    const auraGeo = trackGeo(new THREE.RingGeometry(0.12, 0.34, 28));
-    auraGeo.rotateX(-Math.PI / 2);
-    const auraMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x5ccdff,
+    const auraShellGeo = trackGeo(new THREE.CapsuleGeometry(0.275, 0.17, 14, 24));
+    const auraShellMat = trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uColorCore: { value: new THREE.Color(0x38a8ff) },
+          uColorRim: { value: new THREE.Color(0xa6f0ff) },
+        },
+        vertexShader: `
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          varying float vLocalY;
+          void main() {
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+            vViewDir = projectionMatrix[2][3] == 0.0 ? vec3(0.0, 0.0, 1.0) : normalize(-mvPos.xyz);
+            vLocalY = position.y;
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uColorCore;
+          uniform vec3 uColorRim;
+          varying vec3 vNormal;
+          varying vec3 vViewDir;
+          varying float vLocalY;
+          void main() {
+            float ndotv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+            float rim = pow(1.0 - ndotv, 1.35) * smoothstep(0.0, 0.34, ndotv);
+            float shimmer = 0.86 + 0.14 * sin(vLocalY * 14.0 - uTime * 3.2);
+            float pulse = 0.90 + 0.10 * sin(uTime * 2.4);
+            float alpha = clamp(rim * 0.92 * shimmer * pulse, 0.0, 0.72);
+            vec3 col = mix(uColorCore, uColorRim, smoothstep(0.14, 0.52, rim));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
         transparent: true,
-        opacity: 0.46,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        blending: THREE.NormalBlending,
+        side: THREE.FrontSide,
       })
     );
-    const auraMesh = new THREE.Mesh(auraGeo, auraMat);
-    auraMesh.position.set(0, 0.022, 0);
-    root.add(auraMesh);
+    const auraShellMesh = new THREE.Mesh(auraShellGeo, auraShellMat);
+    auraShellMesh.position.set(0, 0.37, 0);
+    auraShellMesh.renderOrder = 2;
+    bodyGroup.add(auraShellMesh);
 
-    const coreGlowGeo = trackGeo(new THREE.CircleGeometry(0.22, 24));
-    coreGlowGeo.rotateX(-Math.PI / 2);
-    const coreGlowMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x389bff,
-        transparent: true,
-        opacity: 0.32,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    const coreGlowMesh = new THREE.Mesh(coreGlowGeo, coreGlowMat);
-    coreGlowMesh.position.set(0, 0.016, 0);
-    root.add(coreGlowMesh);
+    const auraTex = getSpiritAuraTexture();
+    let haloSprite: THREE.Sprite | null = null;
+    if (auraTex) {
+      const haloMat = trackMat(
+        new THREE.SpriteMaterial({
+          map: auraTex,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          blending: THREE.NormalBlending,
+        })
+      );
+      haloSprite = new THREE.Sprite(haloMat);
+      haloSprite.position.set(0, 0.37, 0);
+      haloSprite.scale.set(0.86, 0.96, 1);
+      haloSprite.renderOrder = 1;
+      bodyGroup.add(haloSprite);
+    }
+
+    const wispGeo = trackGeo(new THREE.SphereGeometry(0.02, 8, 8));
+    const wispEntries: {
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      phase: number;
+      radius: number;
+      speed: number;
+      baseY: number;
+    }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const wispMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xb5f2ff : 0x6cd4ff,
+          transparent: true,
+          opacity: 0.76,
+          depthWrite: false,
+        })
+      );
+      const wisp = new THREE.Mesh(wispGeo, wispMat);
+      const phase = (i / 4) * Math.PI * 2;
+      const radius = 0.27 + (i % 2) * 0.045;
+      const baseY = 0.24 + i * 0.085;
+      wisp.position.set(Math.cos(phase) * radius, baseY, Math.sin(phase) * radius);
+      wisp.renderOrder = 3;
+      bodyGroup.add(wisp);
+      wispEntries.push({
+        mesh: wisp,
+        mat: wispMat,
+        phase,
+        radius,
+        speed: 1.15 + (i % 2) * 0.35,
+        baseY,
+      });
+    }
+
+    updateAura = (time: number) => {
+      auraShellMat.uniforms.uTime.value = time;
+      const pulse = 1 + Math.sin(time * 2.4) * 0.035;
+      auraShellMesh.scale.set(pulse, 1 + Math.sin(time * 2.4 + 0.6) * 0.025, pulse);
+      if (haloSprite) {
+        const hs = 0.86 + Math.sin(time * 2.2) * 0.05;
+        haloSprite.scale.set(hs, hs * 1.12, 1);
+      }
+      for (const w of wispEntries) {
+        const angle = time * w.speed + w.phase;
+        const bob = Math.sin(time * 2.8 + w.phase) * 0.065;
+        w.mesh.position.set(
+          Math.cos(angle) * w.radius,
+          w.baseY + bob,
+          Math.sin(angle) * w.radius
+        );
+        w.mat.opacity = 0.45 + 0.38 * (0.5 + 0.5 * Math.sin(time * 3.4 + w.phase));
+      }
+    };
   }
 
   // Shared helper: Build articulated adventurer leg + cuffed laced leather boot
@@ -1950,6 +2068,7 @@ export function buildAnimalCharacterRig(
       vest: vestMat,
     },
     applyColors,
+    updateAura,
     dispose,
   };
 }

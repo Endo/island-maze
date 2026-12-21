@@ -60,7 +60,15 @@ These rules are **mandatory** whenever adding, modifying, or wiring 3D models, b
 
 ---
 
-## 5. Pre-Push Verification Gate
+## 5. Zero-Flash UI Interaction Rule (Hard Rule)
+
+- **Never trigger a visual flash or replay entrance animations on UI interactions.**
+- Any in-place UI interaction (toggling sound/music/camera/language/unlock-all, picking character swatches, switching tabs/views inside a modal, deleting a save, etc.) MUST mutate existing DOM state in place (classes, attributes, text, icons) or update only the inner content container while reusing the persistent outer `.modal-backdrop`, `.modal-sheet`, and `.start-screen-overlay` elements.
+- Never replace `innerHTML` of a container whose root element carries a CSS entrance animation (`fadeIn`, `popIn`, etc.) while that view/modal is already open.
+
+---
+
+## 6. Pre-Push Verification Gate
 
 - Always run `npm run build` (`tsc --noEmit && vite build`) before committing.
 - Always run `npx vitest run` whenever levels, core simulation, solver, or star scoring change (all curated levels must pass solvability, mechanic relevance, and 3★ optimal path checks).

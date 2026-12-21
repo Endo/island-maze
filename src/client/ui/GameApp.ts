@@ -823,7 +823,12 @@ export class GameApp {
     const next = current === 'angled' ? 'straight' : 'angled';
     this.renderer.setCameraMode(next);
     this.storage.setCameraMode(next);
-    this.renderModal();
+    const camBtn = this.modalRootEl.querySelector<HTMLButtonElement>('[data-action="toggle-camera"]');
+    if (camBtn) {
+      camBtn.textContent = next === 'angled' ? this.t.camera3D : this.t.cameraTop;
+    } else if (this.openModal === 'options') {
+      this.renderModal();
+    }
   }
 
   private formatHeroModalTitle(explorerName: string): string {
@@ -963,6 +968,27 @@ export class GameApp {
   private renderStartScreenOverlay(): void {
     const t = this.t;
     const hasSaves = this.storage.hasSavedGames();
+    const musicOn = this.storage.getSave().musicEnabled;
+
+    const existingOverlay = this.stageOverlayEl.querySelector<HTMLElement>('.start-screen-overlay');
+    if (existingOverlay && existingOverlay.dataset.hasSaves === String(hasSaves)) {
+      const logoImg = existingOverlay.querySelector<HTMLImageElement>('.title-logo-img');
+      if (logoImg) logoImg.alt = t.appTitle;
+      const continueLabel = existingOverlay.querySelector<HTMLElement>(
+        '[data-action="title-continue"] .ctr-pill-label',
+      );
+      if (continueLabel) continueLabel.textContent = t.continueGame;
+      const newGameLabel = existingOverlay.querySelector<HTMLElement>(
+        '[data-action="title-new-game"] .ctr-pill-label',
+      );
+      if (newGameLabel) newGameLabel.textContent = t.newGame;
+      const optionsLabel = existingOverlay.querySelector<HTMLElement>(
+        '[data-action="title-options"] .ctr-pill-label',
+      );
+      if (optionsLabel) optionsLabel.textContent = t.options;
+      this.updateTitleMusicButton(musicOn);
+      return;
+    }
 
     const pillsHtml = hasSaves
       ? `
@@ -985,11 +1011,10 @@ export class GameApp {
         </button>
       `;
 
-    const musicOn = this.storage.getSave().musicEnabled;
     const musicIconSvg = this.renderTitleMusicIconSvg(musicOn);
 
     this.stageOverlayEl.innerHTML = `
-      <div class="start-screen-overlay">
+      <div class="start-screen-overlay" data-has-saves="${hasSaves}">
         <button
           type="button"
           class="title-music-btn ${musicOn ? '' : 'is-off'}"
@@ -1610,6 +1635,105 @@ export class GameApp {
     }
   }
 
+  private mountOrUpdateModalSheet(opts: {
+    backdropClass?: string;
+    sheetClass?: string;
+    ariaLabel: string;
+    headerHtml: string;
+    bodyHtml: string;
+    bodyClass?: string;
+    customizerMode?: string;
+    includeCustomizerFooter?: boolean;
+  }): void {
+    const backdropCls = opts.backdropClass
+      ? `modal-backdrop ${opts.backdropClass}`
+      : 'modal-backdrop';
+    const sheetCls = opts.sheetClass ? `modal-sheet ${opts.sheetClass}` : 'modal-sheet';
+    const bodyCls = opts.bodyClass ? `modal-body ${opts.bodyClass}` : 'modal-body';
+
+    const existingBackdrop = this.modalRootEl.querySelector<HTMLElement>('.modal-backdrop');
+    const existingSheet = existingBackdrop?.querySelector<HTMLElement>('.modal-sheet');
+
+    if (!existingBackdrop || !existingSheet) {
+      const modeAttr = opts.customizerMode
+        ? ` data-customizer-mode="${escapeHtml(opts.customizerMode)}"`
+        : '';
+      const footerHtml = opts.includeCustomizerFooter
+        ? `<div class="customizer-footer-sticky" data-customizer-footer-host></div>`
+        : '';
+      this.modalRootEl.innerHTML = `
+        <div class="${backdropCls}" data-action="close-modal-backdrop">
+          <div class="${sheetCls}"${modeAttr} role="dialog" aria-modal="true" aria-label="${escapeHtml(opts.ariaLabel)}">
+            <div class="modal-header">${opts.headerHtml}</div>
+            <div class="${bodyCls}">${opts.bodyHtml}</div>
+            ${footerHtml}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    // Reuse existing backdrop & sheet in place so modal transitions/updates never flash or replay popIn/fadeIn
+    existingBackdrop.className = backdropCls;
+    existingSheet.className = sheetCls;
+    existingSheet.setAttribute('aria-label', opts.ariaLabel);
+    if (opts.customizerMode) {
+      existingSheet.dataset.customizerMode = opts.customizerMode;
+    } else {
+      delete existingSheet.dataset.customizerMode;
+    }
+
+    const headerEl = existingSheet.querySelector<HTMLElement>('.modal-header');
+    if (headerEl) {
+      headerEl.innerHTML = opts.headerHtml;
+    }
+    const bodyEl = existingSheet.querySelector<HTMLElement>('.modal-body');
+    if (bodyEl) {
+      bodyEl.className = bodyCls;
+      bodyEl.innerHTML = opts.bodyHtml;
+    }
+
+    const existingFooter = existingSheet.querySelector<HTMLElement>('[data-customizer-footer-host]');
+    if (opts.includeCustomizerFooter) {
+      if (!existingFooter) {
+        const footerEl = document.createElement('div');
+        footerEl.className = 'customizer-footer-sticky';
+        footerEl.setAttribute('data-customizer-footer-host', '');
+        existingSheet.appendChild(footerEl);
+      }
+    } else if (existingFooter) {
+      existingFooter.remove();
+    }
+  }
+
+  private renderMenuSfxIconSvg(enabled: boolean): string {
+    return enabled
+      ? `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+      : `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+  }
+
+  private renderMenuMusicIconSvg(enabled: boolean): string {
+    return enabled
+      ? `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
+      : `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`;
+  }
+
+  private updateMenuAudioButton(kind: 'sfx' | 'music', enabled: boolean): boolean {
+    const action = kind === 'sfx' ? 'toggle-sfx' : 'toggle-music';
+    const btn = this.modalRootEl.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+    if (!btn) return false;
+    btn.classList.toggle('is-off', !enabled);
+    btn.setAttribute('aria-pressed', String(enabled));
+    const iconEl = btn.querySelector<HTMLElement>('.menu-audio-icon');
+    if (iconEl) {
+      iconEl.innerHTML =
+        kind === 'sfx'
+          ? this.renderMenuSfxIconSvg(enabled)
+          : this.renderMenuMusicIconSvg(enabled);
+    }
+    return true;
+  }
+
   private renderModal(): void {
     this.syncMusicContext();
     const isCustomizerModal = this.openModal === 'wardrobe' || this.openModal === 'new-game';
@@ -1623,22 +1747,22 @@ export class GameApp {
     }
 
     if (this.openModal === 'menu') {
-      this.modalRootEl.innerHTML = this.buildMenuModalHtml();
+      this.mountOrUpdateModalSheet(this.buildMenuModalContent());
       return;
     }
 
     if (this.openModal === 'saves') {
-      this.modalRootEl.innerHTML = this.buildSavesModalHtml();
+      this.mountOrUpdateModalSheet(this.buildSavesModalContent());
       return;
     }
 
     if (this.openModal === 'options') {
-      this.modalRootEl.innerHTML = this.buildOptionsModalHtml();
+      this.mountOrUpdateModalSheet(this.buildOptionsModalContent());
       return;
     }
 
     if (this.openModal === 'levels') {
-      this.modalRootEl.innerHTML = this.buildLevelsModalHtml();
+      this.mountOrUpdateModalSheet(this.buildLevelsModalContent());
       return;
     }
 
@@ -1660,7 +1784,29 @@ export class GameApp {
       }
 
       this.disposeTurntable();
-      this.modalRootEl.innerHTML = this.buildWardrobeModalShellHtml(isNewGame);
+      const titleText = isNewGame
+        ? this.t.welcomeTitle
+        : this.formatHeroModalTitle(profile.explorerName);
+      this.mountOrUpdateModalSheet({
+        backdropClass: 'is-customizer-backdrop',
+        sheetClass: 'is-customizer-sheet',
+        bodyClass: 'is-customizer-body',
+        customizerMode: isNewGame ? 'new-game' : 'wardrobe',
+        ariaLabel: titleText,
+        includeCustomizerFooter: true,
+        headerHtml: `
+          <div class="modal-title-group">
+            <h2 class="modal-title" data-customizer-title>${escapeHtml(titleText)}</h2>
+          </div>
+          <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(this.t.close)}">×</button>
+        `,
+        bodyHtml: `
+          <div class="turntable-stage-card">
+            <div class="turntable-canvas-host"></div>
+          </div>
+          <div class="customizer-controls-host" data-customizer-controls-host></div>
+        `,
+      });
       const previewHost = this.modalRootEl.querySelector<HTMLElement>('.turntable-canvas-host');
       if (previewHost) {
         this.turntablePreview = new CharacterTurntablePreview(
@@ -1681,90 +1827,80 @@ export class GameApp {
     }
   }
 
-  private buildMenuModalHtml(): string {
+  private buildMenuModalContent() {
     const t = this.t;
     const save = this.storage.getSave();
     const allIds = this.allLevels.map((l) => l.id);
     const totalStars = this.storage.getTotalStars(allIds);
     const maxStars = allIds.length * 3;
 
-    return `
-      <div class="modal-backdrop" data-action="close-modal-backdrop">
-        <div class="modal-sheet is-menu-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.menu)}">
-          <div class="modal-header">
-            <div class="modal-title-group">
-              <h2 class="modal-title">${escapeHtml(t.appTitle)}</h2>
-            </div>
-            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
-          </div>
-          <div class="modal-body">
-            <div class="menu-actions-stack">
-              <button type="button" class="menu-big-btn glossy-3d is-primary" data-action="open-levels">
-                <span class="menu-btn-left">
-                  <span class="menu-btn-icon" aria-hidden="true">
-                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
-                      <line x1="9" y1="3" x2="9" y2="18"/>
-                      <line x1="15" y1="6" x2="15" y2="21"/>
-                    </svg>
-                  </span>
-                  <span class="menu-btn-label">${escapeHtml(t.storyMap)}</span>
-                </span>
-                <span class="menu-btn-badge is-stars">★ ${totalStars}/${maxStars}</span>
-              </button>
-
-              <button type="button" class="menu-big-btn glossy-3d is-secondary" data-action="open-options">
-                <span class="menu-btn-left">
-                  <span class="menu-btn-icon" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="3"/>
-                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-                    </svg>
-                  </span>
-                  <span class="menu-btn-label">${escapeHtml(t.options)}</span>
-                </span>
-              </button>
-
-              <div class="menu-audio-row">
-                <button type="button" class="menu-audio-btn glossy-3d ${save.sfxEnabled ? '' : 'is-off'}" data-action="toggle-sfx" aria-pressed="${save.sfxEnabled}">
-                  <span class="menu-audio-icon" aria-hidden="true">
-                    ${
-                      save.sfxEnabled
-                        ? `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
-                        : `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
-                    }
-                  </span>
-                  <span>${escapeHtml(t.soundLabel)}</span>
-                </button>
-                <button type="button" class="menu-audio-btn glossy-3d ${save.musicEnabled ? '' : 'is-off'}" data-action="toggle-music" aria-pressed="${save.musicEnabled}">
-                  <span class="menu-audio-icon" aria-hidden="true">
-                    ${
-                      save.musicEnabled
-                        ? `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
-                        : `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`
-                    }
-                  </span>
-                  <span>${escapeHtml(t.musicLabel)}</span>
-                </button>
-              </div>
-
-              <div class="menu-divider" aria-hidden="true"></div>
-
-              <button type="button" class="menu-home-btn" data-action="go-start-screen">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 10.5L12 3l9 7.5"/>
-                  <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>
-                </svg>
-                <span>${escapeHtml(t.homeScreen)}</span>
-              </button>
-            </div>
-          </div>
+    return {
+      sheetClass: 'is-menu-sheet',
+      ariaLabel: t.menu,
+      headerHtml: `
+        <div class="modal-title-group">
+          <h2 class="modal-title">${escapeHtml(t.appTitle)}</h2>
         </div>
-      </div>
-    `;
+        <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+      `,
+      bodyHtml: `
+        <div class="menu-actions-stack">
+          <button type="button" class="menu-big-btn glossy-3d is-primary" data-action="open-levels">
+            <span class="menu-btn-left">
+              <span class="menu-btn-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+                  <line x1="9" y1="3" x2="9" y2="18"/>
+                  <line x1="15" y1="6" x2="15" y2="21"/>
+                </svg>
+              </span>
+              <span class="menu-btn-label">${escapeHtml(t.storyMap)}</span>
+            </span>
+            <span class="menu-btn-badge is-stars">★ ${totalStars}/${maxStars}</span>
+          </button>
+
+          <button type="button" class="menu-big-btn glossy-3d is-secondary" data-action="open-options">
+            <span class="menu-btn-left">
+              <span class="menu-btn-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+              </span>
+              <span class="menu-btn-label">${escapeHtml(t.options)}</span>
+            </span>
+          </button>
+
+          <div class="menu-audio-row">
+            <button type="button" class="menu-audio-btn glossy-3d ${save.sfxEnabled ? '' : 'is-off'}" data-action="toggle-sfx" aria-pressed="${save.sfxEnabled}">
+              <span class="menu-audio-icon" aria-hidden="true">
+                ${this.renderMenuSfxIconSvg(save.sfxEnabled)}
+              </span>
+              <span>${escapeHtml(t.soundLabel)}</span>
+            </button>
+            <button type="button" class="menu-audio-btn glossy-3d ${save.musicEnabled ? '' : 'is-off'}" data-action="toggle-music" aria-pressed="${save.musicEnabled}">
+              <span class="menu-audio-icon" aria-hidden="true">
+                ${this.renderMenuMusicIconSvg(save.musicEnabled)}
+              </span>
+              <span>${escapeHtml(t.musicLabel)}</span>
+            </button>
+          </div>
+
+          <div class="menu-divider" aria-hidden="true"></div>
+
+          <button type="button" class="menu-home-btn" data-action="go-start-screen">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5L12 3l9 7.5"/>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>
+            </svg>
+            <span>${escapeHtml(t.homeScreen)}</span>
+          </button>
+        </div>
+      `,
+    };
   }
 
-  private buildSavesModalHtml(): string {
+  private buildSavesModalContent() {
     const t = this.t;
     const saves = this.storage.getSavedGames();
     const activeId = this.storage.getActiveSaveId();
@@ -1803,54 +1939,50 @@ export class GameApp {
       })
       .join('');
 
-    return `
-      <div class="modal-backdrop" data-action="close-modal-backdrop">
-        <div class="modal-sheet is-menu-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.savedGames)}">
-          <div class="modal-header">
-            <div class="modal-title-group">
-              <h2 class="modal-title">${escapeHtml(t.savedGames)}</h2>
-            </div>
-            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
-          </div>
-          <div class="modal-body">
-            <div class="saves-list-stack">
-              ${rowsHtml}
-            </div>
-          </div>
+    return {
+      sheetClass: 'is-menu-sheet',
+      ariaLabel: t.savedGames,
+      headerHtml: `
+        <div class="modal-title-group">
+          <h2 class="modal-title">${escapeHtml(t.savedGames)}</h2>
         </div>
-      </div>
-    `;
+        <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+      `,
+      bodyHtml: `
+        <div class="saves-list-stack">
+          ${rowsHtml}
+        </div>
+      `,
+    };
   }
 
-  private buildOptionsModalHtml(): string {
+  private buildOptionsModalContent() {
     const t = this.t;
     const camLabel = this.renderer.getCameraMode() === 'angled' ? t.camera3D : t.cameraTop;
 
-    return `
-      <div class="modal-backdrop" data-action="close-modal-backdrop">
-        <div class="modal-sheet is-menu-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.options)}">
-          <div class="modal-header">
-            <div class="modal-title-group">
-              <h2 class="modal-title">${escapeHtml(t.options)}</h2>
-            </div>
-            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+    return {
+      sheetClass: 'is-menu-sheet',
+      ariaLabel: t.options,
+      headerHtml: `
+        <div class="modal-title-group">
+          <h2 class="modal-title">${escapeHtml(t.options)}</h2>
+        </div>
+        <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+      `,
+      bodyHtml: `
+        <div class="menu-actions-stack">
+          <div class="menu-sub-row">
+            <span>${escapeHtml(t.languageLabel)}</span>
+            <button type="button" class="menu-cam-pill glossy-3d" data-action="toggle-lang">${escapeHtml(t.langDisplayName)}</button>
           </div>
-          <div class="modal-body">
-            <div class="menu-actions-stack">
-              <div class="menu-sub-row">
-                <span>${escapeHtml(t.languageLabel)}</span>
-                <button type="button" class="menu-cam-pill glossy-3d" data-action="toggle-lang">${escapeHtml(t.langDisplayName)}</button>
-              </div>
 
-              <div class="menu-sub-row">
-                <span>${escapeHtml(t.cameraLabel)}</span>
-                <button type="button" class="menu-cam-pill glossy-3d" data-action="toggle-camera">${escapeHtml(camLabel)}</button>
-              </div>
-            </div>
+          <div class="menu-sub-row">
+            <span>${escapeHtml(t.cameraLabel)}</span>
+            <button type="button" class="menu-cam-pill glossy-3d" data-action="toggle-camera">${escapeHtml(camLabel)}</button>
           </div>
         </div>
-      </div>
-    `;
+      `,
+    };
   }
 
   private openLevelsForCurrentChapter(): void {
@@ -1861,7 +1993,7 @@ export class GameApp {
     this.renderModal();
   }
 
-  private buildLevelsModalHtml(): string {
+  private buildLevelsModalContent() {
     const t = this.t;
     const save = this.storage.getSave();
     const allIds = this.allLevels.map((l) => l.id);
@@ -1905,33 +2037,30 @@ export class GameApp {
         `;
       }).join('');
 
-      return `
-        <div class="modal-backdrop" data-action="close-modal-backdrop">
-          <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.chaptersLabel)}">
-            <div class="modal-header">
-              <div class="modal-title-group">
-                <h2 class="modal-title">${escapeHtml(t.chaptersLabel)}</h2>
-                <span class="star-total-pill">
-                  ${renderStarSvg(true, 'header-pill-star')}
-                  <span>${totalStars}/${maxStars}</span>
-                </span>
-              </div>
-              <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
-            </div>
-            <div class="modal-body">
-              <div class="chapters-overview-stack">
-                ${chapterCardsHtml}
-              </div>
-              <div class="unlock-all-row">
-                <span>${escapeHtml(t.unlockAllLabel)}</span>
-                <button type="button" class="toggle-switch ${save.unlockAll ? 'is-on' : ''}" data-action="toggle-unlock-all" role="switch" aria-checked="${save.unlockAll}">
-                  <span class="toggle-knob"></span>
-                </button>
-              </div>
-            </div>
+      return {
+        ariaLabel: t.chaptersLabel,
+        headerHtml: `
+          <div class="modal-title-group">
+            <h2 class="modal-title">${escapeHtml(t.chaptersLabel)}</h2>
+            <span class="star-total-pill">
+              ${renderStarSvg(true, 'header-pill-star')}
+              <span>${totalStars}/${maxStars}</span>
+            </span>
           </div>
-        </div>
-      `;
+          <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
+        `,
+        bodyHtml: `
+          <div class="chapters-overview-stack">
+            ${chapterCardsHtml}
+          </div>
+          <div class="unlock-all-row">
+            <span>${escapeHtml(t.unlockAllLabel)}</span>
+            <button type="button" class="toggle-switch ${save.unlockAll ? 'is-on' : ''}" data-action="toggle-unlock-all" role="switch" aria-checked="${save.unlockAll}">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
+        `,
+      };
     }
 
     // Single Chapter Levels View (Cut the Rope Box Levels Screen)
@@ -1978,69 +2107,35 @@ export class GameApp {
       })
       .join('');
 
-    return `
-      <div class="modal-backdrop" data-action="close-modal-backdrop">
-        <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(activeChap.title[this.locale])}">
-          <div class="modal-header">
-            <button type="button" class="chapters-back-btn glossy-3d" data-action="show-all-chapters">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="15 18 9 12 15 6"/>
-              </svg>
-              <span>${escapeHtml(t.chaptersLabel)}</span>
-            </button>
+    return {
+      ariaLabel: activeChap.title[this.locale],
+      headerHtml: `
+        <button type="button" class="chapters-back-btn glossy-3d" data-action="show-all-chapters">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+          <span>${escapeHtml(t.chaptersLabel)}</span>
+        </button>
 
-            <div class="modal-header-right">
-              <span class="star-total-pill">
-                ${renderStarSvg(true, 'header-pill-star')}
-                <span>${chapStars}/${chapMax}</span>
-              </span>
-              <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
-            </div>
-          </div>
-
-          <div class="modal-body">
-            <div class="active-chapter-banner">
-              <span class="active-chapter-kicker">${escapeHtml(t.chapterPrefix)} ${activeChap.id}</span>
-              <h3 class="active-chapter-heading">${escapeHtml(activeChap.title[this.locale])}</h3>
-            </div>
-
-            <div class="ctr-level-grid">
-              ${nodesHtml}
-            </div>
-          </div>
+        <div class="modal-header-right">
+          <span class="star-total-pill">
+            ${renderStarSvg(true, 'header-pill-star')}
+            <span>${chapStars}/${chapMax}</span>
+          </span>
+          <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
         </div>
-      </div>
-    `;
-  }
-
-  private buildWardrobeModalShellHtml(isNewGame = false): string {
-    const t = this.t;
-    const modeAttr = isNewGame ? 'new-game' : 'wardrobe';
-    const profile = this.getActiveCustomizerProfile();
-    const titleText = isNewGame
-      ? t.welcomeTitle
-      : this.formatHeroModalTitle(profile.explorerName);
-
-    return `
-      <div class="modal-backdrop is-customizer-backdrop" data-action="close-modal-backdrop">
-        <div class="modal-sheet is-customizer-sheet" data-customizer-mode="${modeAttr}" role="dialog" aria-modal="true" aria-label="${escapeHtml(titleText)}">
-          <div class="modal-header">
-            <div class="modal-title-group">
-              <h2 class="modal-title" data-customizer-title>${escapeHtml(titleText)}</h2>
-            </div>
-            <button type="button" class="modal-close-btn glossy-3d" data-action="close-modal" aria-label="${escapeHtml(t.close)}">×</button>
-          </div>
-          <div class="modal-body is-customizer-body">
-            <div class="turntable-stage-card">
-              <div class="turntable-canvas-host"></div>
-            </div>
-
-            <div class="customizer-controls-host" data-customizer-controls-host></div>
-          </div>
-          <div class="customizer-footer-sticky" data-customizer-footer-host></div>
+      `,
+      bodyHtml: `
+        <div class="active-chapter-banner">
+          <span class="active-chapter-kicker">${escapeHtml(t.chapterPrefix)} ${activeChap.id}</span>
+          <h3 class="active-chapter-heading">${escapeHtml(activeChap.title[this.locale])}</h3>
         </div>
-      </div>
-    `;
+
+        <div class="ctr-level-grid">
+          ${nodesHtml}
+        </div>
+      `,
+    };
   }
 
   private renderCustomizerControls(): void {
@@ -2051,6 +2146,30 @@ export class GameApp {
     const isNewGame = this.openModal === 'new-game';
     const profile = this.getActiveCustomizerProfile();
     const app = profile.appearance;
+
+    const existingCard = host.querySelector<HTMLElement>('.customizer-card');
+    if (
+      existingCard &&
+      existingCard.dataset.species === app.species &&
+      existingCard.dataset.locale === this.locale &&
+      existingCard.dataset.mode === (isNewGame ? 'new-game' : 'wardrobe')
+    ) {
+      // Update active swatches in place without rebuilding the DOM or resetting input focus
+      existingCard.querySelectorAll<HTMLElement>('[data-action="pick-species"]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.species === app.species);
+      });
+      existingCard.querySelectorAll<HTMLElement>('[data-action="pick-fur"]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.furId === app.furPaletteId);
+      });
+      existingCard.querySelectorAll<HTMLElement>('[data-action="pick-headband"]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.color === app.headbandColor);
+      });
+      existingCard.querySelectorAll<HTMLElement>('[data-action="pick-vest"]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.color === app.vestColor);
+      });
+      return;
+    }
+
     const speciesList: readonly AnimalSpecies[] = ['fox', 'cat', 'capybara'];
     const furPalettes = FUR_PALETTES[app.species];
 
@@ -2118,7 +2237,7 @@ export class GameApp {
       `;
 
     host.innerHTML = `
-      <div class="customizer-card">
+      <div class="customizer-card" data-species="${app.species}" data-locale="${this.locale}" data-mode="${isNewGame ? 'new-game' : 'wardrobe'}">
         <div class="customizer-field-row">
           <label class="customizer-label" for="explorer-name-input">${escapeHtml(t.nameLabel)}</label>
           <input id="explorer-name-input" type="text" class="customizer-name-input" data-customizer-name-input value="${escapeHtml(profile.explorerName)}" placeholder="${escapeHtml(t.namePlaceholder)}" maxlength="18" autocomplete="off" />
@@ -2599,7 +2718,9 @@ export class GameApp {
       if (next) {
         this.sound.playMenuClick();
       }
-      this.renderModal();
+      if (!this.updateMenuAudioButton('sfx', next)) {
+        this.renderModal();
+      }
     } else if (action === 'toggle-music') {
       const next = !this.storage.getSave().musicEnabled;
       this.storage.setMusicEnabled(next);
@@ -2609,7 +2730,9 @@ export class GameApp {
       if (this.showStartScreen) {
         this.updateTitleMusicButton(next);
       }
-      this.renderModal();
+      if (!this.updateMenuAudioButton('music', next)) {
+        this.renderModal();
+      }
     } else if (action === 'select-level') {
       const levelId = btn.dataset.levelId;
       const lvl = this.allLevels.find((l) => l.id === levelId);
@@ -2665,7 +2788,23 @@ export class GameApp {
       this.sound.playMenuClick();
       const next = !this.storage.getSave().unlockAll;
       this.storage.setUnlockAll(next);
-      this.renderModal();
+      const toggleBtn = this.modalRootEl.querySelector<HTMLButtonElement>(
+        '[data-action="toggle-unlock-all"]',
+      );
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('is-on', next);
+        toggleBtn.setAttribute('aria-checked', String(next));
+        this.modalRootEl
+          .querySelectorAll<HTMLElement>('.chapter-box-card[data-chapter-id]')
+          .forEach((card) => {
+            const chapId = Number(card.dataset.chapterId);
+            const chapLevels = this.allLevels.filter((l) => l.chapterId === chapId);
+            const unlocked = chapLevels.some((l) => this.storage.isLevelUnlocked(l.id));
+            card.classList.toggle('is-grayed', !unlocked);
+          });
+      } else {
+        this.renderModal();
+      }
     }
   };
 

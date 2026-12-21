@@ -4243,6 +4243,8 @@ export class DioramaRenderer implements IDioramaRenderer {
     for (const eye of rig.animal.eyeMeshes) {
       eye.scale.y = eyeScaleY;
     }
+
+    rig.animal.updateAura?.(this.clockTime);
   }
 
   // ---------------------------------------------------------------------------
