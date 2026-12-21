@@ -142,10 +142,10 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
   towerBaseBlue: '/models/world/kaykit/building_tower_base_blue.gltf',
   wellBlue: '/models/world/kaykit/building_well_blue.gltf',
   windmillBlue: '/models/world/kaykit/building_windmill_blue.gltf',
-  // Quaternius Nature (bushSmallFlowers upgraded to Kenney upright detailed shrub)
+  // Quaternius Nature (use proven lush wildflowers instead of low-poly bush triangles)
   flower1Clump: '/models/world/nature/Flower_1_Clump.gltf',
   flower3Clump: '/models/world/nature/Flower_3_Clump.gltf',
-  bushSmallFlowers: '/models/world/nature-extra/plant_bushDetailed.glb',
+  bushSmallFlowers: '/models/world/nature/Flower_1_Clump.gltf',
   grassSmall: '/models/world/nature/Grass_Small.gltf',
   mapleTree: '/models/world/nature/MapleTree_1.gltf',
   // Kenney Pirate Kit (sand rocks upgraded to smooth Kenney Nature desert crags)
@@ -184,8 +184,6 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
 };
 
 const NORMALIZED_TARGET_SPAN: Partial<Record<WorldModelKey, number>> = {
-  // Kenney Nature upright shrub + desert rocks
-  bushSmallFlowers: 1.85,
   // Kenney Pirate Kit
   palmBend: 2.0,
   palmStraight: 2.0,
