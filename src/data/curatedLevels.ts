@@ -2644,8 +2644,41 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 5 },
     difficultyScore: 11.1,
     tutorial: {
-      en: 'Steps after an amber [1] are saved up—once you leave amber, they play back in order!',
-      es: '¡Los pasos después de [1] ámbar se guardan y se reproducen al salir del ámbar!',
+      en: 'Moves placed after an echo call wait their turn and play back once the echo finishes!',
+      es: '¡Los pasos puestos después de un eco esperan su turno y se ejecutan al terminar el eco!',
+      guidedStages: [
+        {
+          track: 'r1',
+          expectedActions: ['forward'],
+          highlightAction: 'forward',
+          en: 'Time to master Returning Echoes! Moves placed AFTER an echo call wait until the echo finishes. Start Totem 1 with Forward.',
+          es: '¡Hora de dominar los Ecos de Regreso! Los pasos puestos DESPUÉS de un eco esperan a que termine. Empieza Tótem 1 con Avanzar.',
+        },
+        {
+          track: 'r1',
+          expectedActions: ['forward', 'call1'],
+          expectedConditions: [undefined, 'amber'],
+          highlightSignal: 'amber',
+          highlightAction: 'call1',
+          en: 'Next, tap Amber + Totem 1 so the echo only repeats on Amber—and stops echoing when you reach plain stone!',
+          es: 'Ahora toca Ámbar + Tótem 1 para que solo haga eco sobre Ámbar y se detenga en piedra normal.',
+        },
+        {
+          track: 'r1',
+          expectedActions: ['forward', 'call1', 'right', 'forward'],
+          expectedConditions: [undefined, 'amber', undefined, undefined],
+          highlightAction: 'right',
+          en: 'Now add Right, then Forward AFTER the echo call! Each echo remembers these leftover steps and plays them back when it returns.',
+          es: '¡Ahora pon Derecha y Avanzar DESPUÉS del eco! Cada eco recuerda estos pasos pendientes y los reproduce al regresar.',
+        },
+        {
+          track: 'main',
+          expectedActions: ['call1'],
+          highlightAction: 'call1',
+          en: 'Put Totem 1 in PATH and press Go—watch your hero echo once on Amber, then play back Right + Forward twice!',
+          es: '¡Pon Tótem 1 en tu CAMINO y pulsa Ir: mira cómo hace eco en Ámbar y luego reproduce Derecha + Avanzar dos veces!',
+        },
+      ],
     },
   },
   {
@@ -2685,8 +2718,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 5 },
     difficultyScore: 11.2,
     tutorial: {
-      en: 'Each amber tile saves one more step—turn on coral, then ride all your saved steps to the chest!',
-      es: 'Cada runa ámbar guarda un paso extra: ¡gira en coral y deja que te lleven al cofre!',
+      en: 'Two amber tiles trigger two echoes—so steps placed after the echo call play back as each echo returns!',
+      es: 'Dos casillas ámbar activan dos ecos: ¡los pasos después del eco se reproducen al regresar de cada uno!',
     },
   },
   {
@@ -2769,8 +2802,8 @@ export const CURATED_LEVELS: LevelDef[] = [
     stars: { goldMaxBlocks: 7, silverMaxBlocks: 7 },
     difficultyScore: 11.6,
     tutorial: {
-      en: 'Once all saved steps finish, your hero steps back to PATH to run the next moves!',
-      es: '¡Cuando terminan los pasos guardados, tu héroe vuelve al CAMINO para seguir!',
+      en: 'Once every returning echo finishes its leftover steps, your hero steps back out to PATH for the final moves!',
+      es: '¡Cuando todos los ecos terminan sus pasos pendientes, tu héroe vuelve al CAMINO para los últimos movimientos!',
     },
   },
   {

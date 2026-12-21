@@ -129,8 +129,8 @@ export const CHAPTERS: ChapterDef[] = [
       es: 'Regreso del Eco',
     },
     subtitle: {
-      en: 'Save moves after an amber Totem echo and watch them play back step by step.',
-      es: 'Guarda pasos tras un eco ámbar y mira cómo se reproducen al regresar.',
+      en: 'Steps placed after an echo call wait their turn and play back as each echo finishes.',
+      es: 'Los pasos puestos después de un eco esperan su turno y se ejecutan al regresar.',
     },
   },
 ];
