@@ -2171,8 +2171,13 @@ export class GameApp {
       this.sound.playMenuClick();
       this.openLevelsForCurrentChapter();
     } else if (action === 'reset-recenter') {
-      this.sound.playMenuClick();
-      this.resetPlayback(true);
+      this.sound.playDeleteSwoosh(true);
+      this.storage.savePlan(
+        this.currentLevel.id,
+        createEmptyProgram(this.currentLevel.slotLimits),
+      );
+      this.loadLevel(this.currentLevel);
+      this.renderer.recenterOnPlayer?.();
     }
   };
 
