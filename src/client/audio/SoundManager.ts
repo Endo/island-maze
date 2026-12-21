@@ -1,11 +1,12 @@
 import { AnimalSpecies } from '../types';
 
-export type MusicTrack = 'menu' | 'game' | 'ruins';
+export type MusicTrack = 'menu' | 'game' | 'ruins' | 'tribal';
 
 type CustomAudioKey =
   | 'music-menu'
   | 'music-game'
   | 'music-ruins'
+  | 'music-tribal'
   | 'fox'
   | 'cat'
   | 'capybara'
@@ -20,6 +21,7 @@ const CUSTOM_AUDIO_URLS: Record<CustomAudioKey, string> = {
   'music-menu': '/audio/music-menu.mp3',
   'music-game': '/audio/music-game.mp3',
   'music-ruins': '/audio/music-ruins.mp3',
+  'music-tribal': '/audio/music-tribal.mp3',
   fox: '/audio/fox.mp3',
   cat: '/audio/cat.mp3',
   capybara: '/audio/capybara.mp3',
@@ -144,10 +146,12 @@ export class SoundManager {
   private resolveBgmUrl(track: MusicTrack): string | null {
     const order: CustomAudioKey[] =
       track === 'menu'
-        ? ['music-menu', 'music-game', 'music-ruins']
-        : track === 'ruins'
-          ? ['music-ruins', 'music-game', 'music-menu']
-          : ['music-game', 'music-menu', 'music-ruins'];
+        ? ['music-menu', 'music-game', 'music-ruins', 'music-tribal']
+        : track === 'tribal'
+          ? ['music-tribal', 'music-ruins', 'music-game', 'music-menu']
+          : track === 'ruins'
+            ? ['music-ruins', 'music-game', 'music-menu', 'music-tribal']
+            : ['music-game', 'music-menu', 'music-ruins', 'music-tribal'];
 
     for (const key of order) {
       if (this.availableOverrides.has(key)) {

@@ -300,7 +300,7 @@ export class GameApp {
       return;
     }
     const chapterId = this.currentLevel?.chapterId ?? 1;
-    this.sound.setMusicTrack(chapterId >= 4 ? 'ruins' : 'game');
+    this.sound.setMusicTrack(chapterId >= 7 ? 'tribal' : chapterId >= 4 ? 'ruins' : 'game');
   }
 
   private runScreenTransition(onMidpoint: () => void): void {
@@ -1093,16 +1093,36 @@ export class GameApp {
         </button>
 
         <div class="hud-gem-pill" aria-label="Gems: ${totalGems}">
-          <svg class="hud-gem-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <polygon points="12 2 20 12 12 22 4 12" fill="url(#hudGemGrad)" stroke="#ffd6ea" stroke-width="1.6" stroke-linejoin="round"/>
-            <polygon points="12 2 16 12 12 22 8 12" fill="rgba(255,255,255,0.24)"/>
-            <defs>
-              <linearGradient id="hudGemGrad" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#ff66b2"/>
-                <stop offset="100%" stop-color="#d61f77"/>
-              </linearGradient>
-            </defs>
-          </svg>
+          <span class="hud-gem-3d-stage" aria-hidden="true">
+            <span class="hud-gem-3d-body">
+              <svg class="hud-gem-layer hud-gem-layer-back" width="28" height="28" viewBox="0 0 32 32" fill="none">
+                <polygon points="16,2 28,16 16,30 4,16" fill="#7c0b44"/>
+              </svg>
+              <svg class="hud-gem-layer hud-gem-layer-mid" width="28" height="28" viewBox="0 0 32 32" fill="none">
+                <polygon points="16,2 28,16 16,30 4,16" fill="#be1668"/>
+              </svg>
+              <svg class="hud-gem-layer hud-gem-layer-front" width="28" height="28" viewBox="0 0 32 32" fill="none">
+                <!-- Top-left bright facet -->
+                <polygon points="16,2 4,16 11,15" fill="#ff9ed2"/>
+                <!-- Top-center crown facet -->
+                <polygon points="16,2 11,15 21,15" fill="#ff52ab"/>
+                <!-- Top-right facet -->
+                <polygon points="16,2 21,15 28,16" fill="#e62583"/>
+                <!-- Bottom-left facet -->
+                <polygon points="4,16 11,15 16,30" fill="#d91e7a"/>
+                <!-- Bottom-center facet -->
+                <polygon points="11,15 21,15 16,30" fill="#b41262"/>
+                <!-- Bottom-right deep shadow facet -->
+                <polygon points="21,15 28,16 16,30" fill="#8d0c4c"/>
+                <!-- Crisp inner specular table -->
+                <polygon points="16,6 12,15 16,13.5 20,15" fill="rgba(255,255,255,0.45)"/>
+                <!-- Facet ridges & outer rim -->
+                <polygon points="16,2 28,16 16,30 4,16" fill="none" stroke="#ffd8ee" stroke-width="1.35" stroke-linejoin="round"/>
+                <polyline points="4,16 11,15 21,15 28,16" fill="none" stroke="rgba(255,235,247,0.55)" stroke-width="0.9"/>
+              </svg>
+              <span class="hud-gem-glint"></span>
+            </span>
+          </span>
           <span class="hud-gem-num">${totalGems}</span>
         </div>
       </div>
