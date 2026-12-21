@@ -1,5 +1,6 @@
 import {
   ActionKind,
+  getLevelBonusItems,
   Instruction,
   LevelDef,
   ProgramSlots,
@@ -105,7 +106,8 @@ export function solveLevel(
     totalSlots
   );
   const maxSearchPrograms = options?.maxSearchPrograms ?? 12000;
-  const requireBonus = options?.requireBonus ?? Boolean(level.bonusItem);
+  const hasBonus = getLevelBonusItems(level).length > 0;
+  const requireBonus = options?.requireBonus ?? hasBonus;
   const allowNestedCalls = options?.allowNestedCalls ?? true;
 
   const usableSignals = getUsableSignals(level);
@@ -200,7 +202,7 @@ export function solveLevel(
             const sim = simulateProgramInternal(level, program, 160, false);
             if (
               sim.finalStatus === 'won' &&
-              (!requireBonus || !level.bonusItem || sim.bonusCollected)
+              (!requireBonus || !hasBonus || sim.bonusCollected)
             ) {
               const usesRoutine1 =
                 split.r1 > 0 &&

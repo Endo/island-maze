@@ -3,7 +3,7 @@ import { CURATED_LEVELS } from '../src/data/curatedLevels';
 import { generateDailyChallenge } from '../src/data/allLevels';
 import { solveLevel } from '../src/core/solver';
 import { simulateProgram } from '../src/core/simulator';
-import { LevelDef, TileKind } from '../src/core/types';
+import { getLevelBonusItems, LevelDef, TileKind } from '../src/core/types';
 
 function replaceTileKind(level: LevelDef, from: TileKind, to: TileKind): LevelDef {
   return {
@@ -41,7 +41,7 @@ describe('Curated & Daily Levels Verification', () => {
       const res = solveLevel(level, {
         maxBlocks: level.stars.goldMaxBlocks + 1,
         maxSearchPrograms: 400000,
-        requireBonus: Boolean(level.bonusItem),
+        requireBonus: getLevelBonusItems(level).length > 0,
         allowNestedCalls,
       });
       expect(res.solvable, `Level ${level.id} (${level.title.en}) should be solvable`).toBe(true);
@@ -66,7 +66,7 @@ describe('Curated & Daily Levels Verification', () => {
         const waterRes = solveLevel(wallsAsWater, {
           maxBlocks: res.minBlocks,
           maxSearchPrograms: 35000,
-          requireBonus: Boolean(level.bonusItem),
+          requireBonus: getLevelBonusItems(level).length > 0,
           allowNestedCalls,
         });
         const neededAsBumpRail = !waterRes.solvable || waterRes.minBlocks > res.minBlocks;
@@ -213,7 +213,7 @@ describe('Curated & Daily Levels Verification', () => {
         const noR1Res = solveLevel(withoutR1, {
           maxBlocks: level.stars.goldMaxBlocks,
           maxSearchPrograms: 25000,
-          requireBonus: Boolean(level.bonusItem),
+          requireBonus: getLevelBonusItems(level).length > 0,
           allowNestedCalls,
         });
         if (noR1Res.solvable && noR1Res.minBlocks <= level.stars.goldMaxBlocks) {
@@ -233,7 +233,7 @@ describe('Curated & Daily Levels Verification', () => {
         const noR2Res = solveLevel(withoutR2, {
           maxBlocks: level.stars.goldMaxBlocks,
           maxSearchPrograms: 25000,
-          requireBonus: Boolean(level.bonusItem),
+          requireBonus: getLevelBonusItems(level).length > 0,
           allowNestedCalls,
         });
         if (noR2Res.solvable && noR2Res.minBlocks <= level.stars.goldMaxBlocks) {

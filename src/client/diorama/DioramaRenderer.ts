@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import {
   BiomeTheme,
   Direction,
+  getLevelBonusItems,
   LevelDef,
   Point,
   SignalColor,
@@ -239,6 +240,15 @@ interface SignalTileVisual {
   burstMat?: THREE.MeshBasicMaterial;
 }
 
+interface BonusGemVisual {
+  group: THREE.Group;
+  bridgeChannel: 1 | 2 | null;
+  delayRemaining: number;
+  scale: number;
+  targetScale: number;
+  phase: number;
+}
+
 interface SwitchTileVisual {
   x: number;
   y: number;
@@ -449,11 +459,7 @@ export class DioramaRenderer implements IDioramaRenderer {
   private portalTiles: PortalTileVisual[] = [];
   private goalCrystals: THREE.Object3D[] = [];
   private goalPositions: Point[] = [];
-  private bonusGroup: THREE.Group | null = null;
-  private bonusBridgeChannel: 1 | 2 | null = null;
-  private bonusDelayRemaining = 0;
-  private bonusScale = 1;
-  private bonusTargetScale = 1;
+  private bonusGems: BonusGemVisual[] = [];
 
   private playerRig: UnitRig | null = null;
   private twinRig: UnitRig | null = null;
@@ -878,10 +884,12 @@ export class DioramaRenderer implements IDioramaRenderer {
       maxZ: maxWalkZ + WALK_BOUNDS_PAD,
     };
 
-    // Optional bonus gem
-    if (level.bonusItem) {
-      const bonusTile = level.grid[level.bonusItem.y]?.[level.bonusItem.x];
-      this.buildBonusGem(level.bonusItem, bonusTile?.bridgeChannel ?? null);
+    // Optional bonus gem(s) — supports single or multi-gem levels!
+    const bonusList = getLevelBonusItems(level);
+    for (let bi = 0; bi < bonusList.length; bi++) {
+      const pt = bonusList[bi];
+      const bonusTile = level.grid[pt.y]?.[pt.x];
+      this.buildBonusGem(pt, bonusTile?.bridgeChannel ?? null, bi * 1.15);
     }
 
     // Pushable stone blocks
@@ -1058,27 +1066,31 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 4. Update bonus item (hide while its drawbridge is submerged; emerge together with the bridge!)
-    if (this.bonusGroup) {
+    // 4. Update bonus item(s) (each gem independently hides while its drawbridge is submerged & pops when collected!)
+    for (let bi = 0; bi < this.bonusGems.length; bi++) {
+      const gem = this.bonusGems[bi];
+      const collected = snapshot.bonusCollectedMask
+        ? Boolean(snapshot.bonusCollectedMask[bi])
+        : snapshot.bonusCollected;
       const bridgeHidden =
-        this.bonusBridgeChannel !== null && !snapshot.bridgeOpen[this.bonusBridgeChannel];
-      const nextTarget = snapshot.bonusCollected || bridgeHidden ? 0 : 1;
+        gem.bridgeChannel !== null && !snapshot.bridgeOpen[gem.bridgeChannel];
+      const nextTarget = collected || bridgeHidden ? 0 : 1;
       const emergingWithBridge =
-        this.bonusBridgeChannel !== null &&
-        this.bonusTargetScale === 0 &&
+        gem.bridgeChannel !== null &&
+        gem.targetScale === 0 &&
         nextTarget === 1 &&
-        !snapshot.bonusCollected;
-      this.bonusTargetScale = nextTarget;
+        !collected;
+      gem.targetScale = nextTarget;
       if (durationMs <= 0) {
-        this.bonusDelayRemaining = 0;
-        this.bonusScale = this.bonusTargetScale;
-        this.bonusGroup.scale.setScalar(this.bonusScale);
-        this.bonusGroup.visible = this.bonusScale > 0.01;
+        gem.delayRemaining = 0;
+        gem.scale = gem.targetScale;
+        gem.group.scale.setScalar(gem.scale);
+        gem.group.visible = gem.scale > 0.01;
       } else if (emergingWithBridge) {
-        this.bonusDelayRemaining = Math.min(0.28, (durationMs / 1000) * 0.72);
-      } else if (this.bonusTargetScale > 0) {
-        this.bonusDelayRemaining = 0;
-        this.bonusGroup.visible = true;
+        gem.delayRemaining = Math.min(0.28, (durationMs / 1000) * 0.72);
+      } else if (gem.targetScale > 0) {
+        gem.delayRemaining = 0;
+        gem.group.visible = true;
       }
     }
 
@@ -1260,9 +1272,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.portalTiles = [];
     this.goalCrystals = [];
     this.goalPositions = [];
-    this.bonusGroup = null;
-    this.bonusBridgeChannel = null;
-    this.bonusDelayRemaining = 0;
+    this.bonusGems = [];
     this.playerRig = null;
     this.twinRig = null;
     this.blockVisuals = [];
@@ -2568,7 +2578,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     });
   }
 
-  private buildBonusGem(pt: Point, bridgeChannel: 1 | 2 | null = null): void {
+  private buildBonusGem(pt: Point, bridgeChannel: 1 | 2 | null = null, phase = 0): void {
     const group = new THREE.Group();
     group.position.set(this.gridToWorldX(pt.x), 0.38, this.gridToWorldZ(pt.y));
 
@@ -2588,11 +2598,14 @@ export class DioramaRenderer implements IDioramaRenderer {
     group.add(gem);
 
     this.worldGroup.add(group);
-    this.bonusGroup = group;
-    this.bonusBridgeChannel = bridgeChannel;
-    this.bonusDelayRemaining = 0;
-    this.bonusScale = 1;
-    this.bonusTargetScale = 1;
+    this.bonusGems.push({
+      group,
+      bridgeChannel,
+      delayRemaining: 0,
+      scale: 1,
+      targetScale: 1,
+      phase,
+    });
   }
 
   private buildMovableBlock(pt: Point): void {
@@ -3463,7 +3476,7 @@ export class DioramaRenderer implements IDioramaRenderer {
           landmarkPlaced = true;
           // Distinct oasis landmark (stone archway, fountain, explorer tent, or standing stone ring)
           addOnShelf('hillSingleA', 0, -0.02, 0, 1.24 + rng() * 0.14);
-          const oasisLandmark: WorldModelKey = (['fountainRound', 'wallDoorwayRound', 'statueRing', 'tentOpen'] as WorldModelKey[])[
+          const oasisLandmark: WorldModelKey = (['fountainRound', 'wellBlue', 'tentOpen', 'kaykitShrine'] as WorldModelKey[])[
             Math.floor(rng() * 4)
           ];
           const lScale =
@@ -3471,7 +3484,9 @@ export class DioramaRenderer implements IDioramaRenderer {
               ? 0.44
               : oasisLandmark === 'tentOpen'
                 ? 0.56
-                : 0.64;
+                : oasisLandmark === 'wellBlue'
+                  ? 0.58
+                  : 0.62;
           addOnShelf(oasisLandmark, 0, 0.28, 0, lScale, Math.atan2(centerX - px, centerZ - pz));
           addOnShelf('palmBend', -0.36, 0.24, -0.18, 0.48);
           addOnShelf('bushSmallFlowers', 0.32, 0.24, 0.2, 0.24);
@@ -3486,7 +3501,7 @@ export class DioramaRenderer implements IDioramaRenderer {
           } else if (styleRoll < 0.68) {
             // Smooth sculpted sandstone boulder + ancient obelisk / broken arch
             addOnShelf(rng() > 0.5 ? 'rockLarge' : 'rockWide', 0, -0.08, 0, 0.72 + rng() * 0.16, rng() * Math.PI * 2, warmSandStone);
-            addOnShelf(rng() > 0.5 ? 'statueObelisk' : 'wallArch', 0.04, 0.28, -0.04, 0.56);
+            addOnShelf(rng() > 0.5 ? 'tentOpen' : 'campfireStones', 0.04, 0.28, -0.04, 0.52);
             addOnShelf('cactusTall', -0.28, 0.2, 0.2, 0.48);
           } else {
             // Occasional terracotta canyon outcrop for contrast (NOT repeated everywhere!)
@@ -3546,10 +3561,10 @@ export class DioramaRenderer implements IDioramaRenderer {
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.68) {
           landmarkPlaced = true;
           addOnShelf('hillSingleA', 0, -0.02, 0, 1.26, rng() * Math.PI * 2, varyCliffTint());
-          const starLandmark: WorldModelKey = (['statueRing', 'kaykitShrine', 'wallDoorwayRound', 'fountainRound'] as WorldModelKey[])[
+          const starLandmark: WorldModelKey = (['statueRing', 'kaykitShrine', 'towerBaseBlue', 'fountainRound'] as WorldModelKey[])[
             Math.floor(rng() * 4)
           ];
-          const sc = starLandmark === 'fountainRound' ? 0.42 : starLandmark === 'wallDoorwayRound' ? 0.64 : 0.68;
+          const sc = starLandmark === 'fountainRound' ? 0.42 : starLandmark === 'towerBaseBlue' ? 0.52 : 0.68;
           addOnShelf(starLandmark, 0, 0.26, 0, sc, Math.atan2(centerX - px, centerZ - pz));
           const lant = addOnShelf('lantern', 0.36, 0.26, 0.2, 0.42);
           if (lant) {
@@ -3560,10 +3575,10 @@ export class DioramaRenderer implements IDioramaRenderer {
           addStarCrystal(-0.34, 0.28, 0.16, 0.95);
         } else if (useTallBackFeature) {
           addOnShelf(rng() > 0.45 ? 'mountainC' : 'hillSingleA', 0, -0.04, 0, 0.92, rng() * Math.PI * 2, varyCliffTint());
-          const ruinProp: WorldModelKey = (['statueObelisk', 'wallArch', 'pillarStone', 'wallBroken'] as WorldModelKey[])[
-            Math.floor(rng() * 4)
+          const ruinProp: WorldModelKey = (['statueObelisk', 'pillarStone', 'kaykitShrine'] as WorldModelKey[])[
+            Math.floor(rng() * 3)
           ];
-          addOnShelf(ruinProp, -0.04, 0.26, -0.04, ruinProp === 'statueObelisk' ? 0.65 : 0.54);
+          addOnShelf(ruinProp, -0.04, 0.26, -0.04, ruinProp === 'statueObelisk' ? 0.65 : 0.56);
           addStarCrystal(0.28, 0.28, 0.18, 0.85);
         } else {
           // Low weathered temple terrace with stone pillars, wildflowers & starlight shards
@@ -3795,8 +3810,8 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
       addProp('barrel', -0.4, 0.26, 0.28, 0.9);
     } else if (biome === 'oasis') {
-      addProp('rocksSandA', 0, -0.06, 0, 1.15);
-      addProp(index % 2 === 0 ? 'palmDetailedStraight' : 'statueObelisk', 0.08, 0.24, -0.06, 0.58, Math.atan2(-ix, -iz));
+      addProp('rocksSandA', 0, -0.06, 0, 1.15, rng() * Math.PI * 2, palette.cliff);
+      addProp(index % 2 === 0 ? 'palmDetailedStraight' : 'fountainRound', 0.08, 0.24, -0.06, index % 2 === 0 ? 0.58 : 0.46, Math.atan2(-ix, -iz));
       addProp('palmBend', -0.45, 0.2, 0.22, 0.48);
     } else if (biome === 'starlight') {
       addProp('mountainC', 0, -0.08, 0, 0.95, rng() * Math.PI * 2, palette.cliff);
@@ -4827,18 +4842,18 @@ export class DioramaRenderer implements IDioramaRenderer {
       p.vortexDisc.rotation.y = t * 1.35;
     }
 
-    // 5. Bonus gem hover, spin & collect/rewind/bridge-emerge pop
-    if (this.bonusGroup) {
-      if (this.bonusDelayRemaining > 0) {
-        this.bonusDelayRemaining = Math.max(0, this.bonusDelayRemaining - dt);
+    // 5. Bonus gem(s) hover, spin & collect/rewind/bridge-emerge pop
+    const popLerp = 1 - Math.exp(-dt * 14);
+    for (const gem of this.bonusGems) {
+      if (gem.delayRemaining > 0) {
+        gem.delayRemaining = Math.max(0, gem.delayRemaining - dt);
       } else {
-        const popLerp = 1 - Math.exp(-dt * 14);
-        this.bonusScale += (this.bonusTargetScale - this.bonusScale) * popLerp;
+        gem.scale += (gem.targetScale - gem.scale) * popLerp;
       }
-      this.bonusGroup.scale.setScalar(Math.max(0, this.bonusScale));
-      this.bonusGroup.visible = this.bonusScale > 0.02;
-      this.bonusGroup.position.y = 0.42 + Math.sin(this.clockTime * 3.1) * 0.07;
-      this.bonusGroup.rotation.y = this.clockTime * 1.8;
+      gem.group.scale.setScalar(Math.max(0, gem.scale));
+      gem.group.visible = gem.scale > 0.02;
+      gem.group.position.y = 0.42 + Math.sin(this.clockTime * 3.1 + gem.phase) * 0.07;
+      gem.group.rotation.y = this.clockTime * 1.8 + gem.phase;
     }
 
     // 6. Advance snapshot transition timer

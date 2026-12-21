@@ -681,7 +681,17 @@ export class GameApp {
         this.snapshotIndex++;
         const snap = this.simulationResult.snapshots[this.snapshotIndex];
 
-        if (!prevSnap.bonusCollected && snap.bonusCollected) {
+        const prevGemCount = prevSnap.bonusCollectedMask
+          ? prevSnap.bonusCollectedMask.filter(Boolean).length
+          : prevSnap.bonusCollected
+            ? 1
+            : 0;
+        const nextGemCount = snap.bonusCollectedMask
+          ? snap.bonusCollectedMask.filter(Boolean).length
+          : snap.bonusCollected
+            ? 1
+            : 0;
+        if (nextGemCount > prevGemCount) {
           this.sound.playGemPickup();
         }
         if (

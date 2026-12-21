@@ -98,6 +98,8 @@ export interface LevelDef {
   /** Optional extra goal tile if twinStart is present (otherwise any 'goal' tile satisfies each unit) */
   /** Optional single bonus collectible crystal on the map */
   bonusItem?: Point;
+  /** Optional multiple bonus collectible crystals on the map (all must be collected for 3★!) */
+  bonusItems?: Point[];
   /** Initial positions of pushable stone stopper blocks */
   movableBlocks?: Point[];
   /** Unlocked slots per track (already includes +2 buffer slots on harder levels) */
@@ -167,6 +169,8 @@ export interface SimulationSnapshot {
   movableBlocks: Point[];
   bridgeOpen: { 1: boolean; 2: boolean };
   bonusCollected: boolean;
+  /** Per-gem collected status when a level has 1 or more bonus crystals */
+  bonusCollectedMask?: boolean[];
   /** Dynamic overrides per tile [y][x] */
   tileStates: DynamicTileState[][];
   /** Call stack BEFORE next tick executes */
@@ -192,4 +196,9 @@ export interface ChapterDef {
   biome: BiomeTheme;
   title: { en: string; es: string };
   subtitle: { en: string; es: string };
+}
+
+export function getLevelBonusItems(level: LevelDef): Point[] {
+  if (level.bonusItems && level.bonusItems.length > 0) return level.bonusItems;
+  return level.bonusItem ? [level.bonusItem] : [];
 }

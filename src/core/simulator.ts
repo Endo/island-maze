@@ -2,6 +2,7 @@ import {
   ActionKind,
   Direction,
   DynamicTileState,
+  getLevelBonusItems,
   Instruction,
   LevelDef,
   Point,
@@ -101,6 +102,7 @@ interface MutableWorldState {
   movableBlocks: Point[];
   bridgeOpen: { 1: boolean; 2: boolean };
   bonusCollected: boolean;
+  bonusCollectedMask: boolean[];
   tileStates: DynamicTileState[][];
   callStack: StackFrame[];
 }
@@ -114,6 +116,7 @@ function cloneWorldState(state: MutableWorldState): MutableWorldState {
     movableBlocks: state.movableBlocks.map((b) => ({ x: b.x, y: b.y })),
     bridgeOpen: { 1: state.bridgeOpen[1], 2: state.bridgeOpen[2] },
     bonusCollected: state.bonusCollected,
+    bonusCollectedMask: [...state.bonusCollectedMask],
     tileStates: state.tileStates.map((row) =>
       row.map((cell) => ({
         ...(cell.signal !== undefined ? { signal: cell.signal } : {}),
@@ -142,6 +145,7 @@ function toSnapshot(
     movableBlocks: state.movableBlocks.map((b) => ({ x: b.x, y: b.y })),
     bridgeOpen: { 1: state.bridgeOpen[1], 2: state.bridgeOpen[2] },
     bonusCollected: state.bonusCollected,
+    bonusCollectedMask: [...state.bonusCollectedMask],
     tileStates: state.tileStates.map((row) =>
       row.map((cell) => ({
         ...(cell.signal !== undefined ? { signal: cell.signal } : {}),
@@ -209,6 +213,7 @@ function initMutableState(level: LevelDef): MutableWorldState {
       : [],
     bridgeOpen,
     bonusCollected: false,
+    bonusCollectedMask: getLevelBonusItems(level).map(() => false),
     tileStates,
     callStack: [{ track: 'main', pc: 0 }],
   };
@@ -424,9 +429,15 @@ function executeUnitForward(
       break;
     }
 
-    // 2. Bonus item check
-    if (level.bonusItem && level.bonusItem.x === cx && level.bonusItem.y === cy) {
-      state.bonusCollected = true;
+    // 2. Bonus item(s) check
+    const bonusList = getLevelBonusItems(level);
+    if (bonusList.length > 0) {
+      for (let bi = 0; bi < bonusList.length; bi++) {
+        if (!state.bonusCollectedMask[bi] && bonusList[bi].x === cx && bonusList[bi].y === cy) {
+          state.bonusCollectedMask[bi] = true;
+        }
+      }
+      state.bonusCollected = state.bonusCollectedMask.every(Boolean);
     }
 
     // 3. Switch check
@@ -578,7 +589,13 @@ function computeStateHash(state: MutableWorldState): string {
   const top = state.callStack.length > 0 ? state.callStack[state.callStack.length - 1] : null;
   const stackPart = top ? `${top.track}:${top.pc}:${state.callStack.length}` : 'empty';
   const twinPart = t ? `${t.x},${t.y},${t.dir}` : '-';
-  return `${p.x},${p.y},${p.dir}|${twinPart}|${blocks}|${bridges}|${state.bonusCollected ? 1 : 0}|${tiles}|${stackPart}`;
+  const bonusBits =
+    state.bonusCollectedMask.length > 0
+      ? state.bonusCollectedMask.map((b) => (b ? '1' : '0')).join('')
+      : state.bonusCollected
+        ? '1'
+        : '0';
+  return `${p.x},${p.y},${p.dir}|${twinPart}|${blocks}|${bridges}|${bonusBits}|${tiles}|${stackPart}`;
 }
 
 function computeUpcomingQueue(
@@ -634,7 +651,7 @@ export function computeOptimalPathTicks(level: LevelDef): number {
 
   const startState = initMutableState(level);
   startState.status = 'running';
-  const needBonus = Boolean(level.bonusItem);
+  const needBonus = getLevelBonusItems(level).length > 0;
 
   const actions: ActionKind[] = [];
   if (level.allowedActions.includes('forward')) actions.push('forward');
@@ -692,7 +709,7 @@ export function computeStarsEarned(
     level.stars.goldMaxTicks ?? 0
   );
 
-  if (level.bonusItem) {
+  if (getLevelBonusItems(level).length > 0) {
     if (!bonusCollected) return 1;
     if (ticksExecuted <= optimalTicks) return 3;
     return 2;
