@@ -1992,6 +1992,54 @@ svg {
   box-shadow: 0 1px 0 #091d34;
 }
 
+.menu-audio-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.menu-audio-btn {
+  height: 48px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #1d4a78 0%, #133559 100%);
+  border: 1.5px solid #3c73aa;
+  box-shadow:
+    0 4px 0 #091d34,
+    0 6px 12px rgba(4, 12, 24, 0.28),
+    inset 0 1px 0 rgba(165, 214, 255, 0.24);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 800;
+}
+
+.menu-audio-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #091d34;
+}
+
+.menu-audio-btn .menu-audio-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ed4ff;
+}
+
+.menu-audio-btn.is-off {
+  background: rgba(13, 33, 56, 0.72);
+  border-color: rgba(100, 145, 190, 0.3);
+  color: rgba(185, 212, 238, 0.58);
+  box-shadow: 0 3px 0 rgba(6, 16, 30, 0.75);
+}
+
+.menu-audio-btn.is-off .menu-audio-icon {
+  color: rgba(185, 212, 238, 0.5);
+}
+
 .menu-sub-row {
   display: flex;
   align-items: center;
