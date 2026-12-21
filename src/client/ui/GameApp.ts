@@ -1377,10 +1377,20 @@ export class GameApp {
     }
 
     const save = this.storage.getSave();
+    const callStack = execPtr !== null ? (snap.callStack ?? []) : [];
+    const trackDepth: Record<TrackId, number> = { main: 0, r1: 0, r2: 0 };
+    for (const frame of callStack) {
+      trackDepth[frame.track]++;
+    }
+    const pausedFrames = callStack.length > 1 ? callStack.slice(0, -1) : [];
 
     const renderTrack = (track: TrackId, limit: number): string => {
       if (limit <= 0) return '';
       const arr = this.getTrackArray(track);
+      const depthBadge =
+        track !== 'main' && trackDepth[track] > 1
+          ? `<span class="track-echo-depth-pill" aria-label="Echo depth ${trackDepth[track]}">×${trackDepth[track]}</span>`
+          : '';
 
       let badgeHtml = '';
       if (track === 'main' && hasRoutines) {
@@ -1392,11 +1402,13 @@ export class GameApp {
         badgeHtml = `<div class="track-label-pill is-r1 glossy-3d" title="${escapeHtml(t.tracks.r1)}">
           ${renderActionSvg('call1', 17)}
           <span>${escapeHtml(t.tracks.r1)}</span>
+          ${depthBadge}
         </div>`;
       } else if (track === 'r2') {
         badgeHtml = `<div class="track-label-pill is-r2 glossy-3d" title="${escapeHtml(t.tracks.r2)}">
           ${renderActionSvg('call2', 17)}
           <span>${escapeHtml(t.tracks.r2)}</span>
+          ${depthBadge}
         </div>`;
       }
 
@@ -1412,6 +1424,15 @@ export class GameApp {
           const isCallingTotem =
             !isExecuting &&
             activeCallers.some((c) => c.track === track && c.slotIndex === idx);
+          let queuedReturnCount = 0;
+          if (instr && pausedFrames.length > 0) {
+            for (const pf of pausedFrames) {
+              if (pf.track === track && idx >= pf.pc) {
+                queuedReturnCount++;
+              }
+            }
+          }
+          const isQueuedReturn = !isExecuting && !isCallingTotem && queuedReturnCount > 0;
           const activeRune =
             instr?.condition ?? (isSelected && this.pendingSignal ? this.pendingSignal : undefined);
           const classes = [
@@ -1421,6 +1442,7 @@ export class GameApp {
             isSelected ? 'is-selected' : '',
             isExecuting ? 'is-executing' : '',
             isCallingTotem ? 'is-calling-totem' : '',
+            isQueuedReturn ? 'is-queued-return' : '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -1430,12 +1452,17 @@ export class GameApp {
             const runePlate = instr.condition
               ? `<span class="slot-rune-plate is-${instr.condition}">${renderSignalShapeSvg(instr.condition, 8)}</span>`
               : '';
+            const queuedBadge =
+              isQueuedReturn && queuedReturnCount > 0
+                ? `<span class="slot-queued-badge" aria-hidden="true">×${queuedReturnCount}</span>`
+                : '';
             const removeChip = isSelected
               ? `<button type="button" class="slot-remove-chip" data-action="remove-slot" data-track="${track}" data-slot-index="${idx}" aria-label="${escapeHtml(t.clearTrack)}">×</button>`
               : '';
             inner = `
               ${renderActionSvg(instr.action, 19)}
               ${runePlate}
+              ${queuedBadge}
               ${removeChip}
             `;
           } else if (isSelected && this.pendingSignal) {
