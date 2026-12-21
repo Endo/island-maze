@@ -652,9 +652,39 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.cameraMode = mode;
   }
 
+  private computeTwinFraming(
+    px: number,
+    pz: number,
+    tx: number,
+    tz: number,
+  ): { x: number; z: number; halfH: number } {
+    const mid = this.clampFocus((px + tx) * 0.5, (pz + tz) * 0.5);
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    const aspect = Math.max(0.45, width / height);
+    const span = Math.hypot(tx - px, tz - pz) * 0.5 + 2.15;
+    const neededHalfH = Math.max(DEFAULT_HALF_H, span / Math.min(1, aspect));
+    return {
+      x: mid.x,
+      z: mid.z,
+      halfH: Math.min(MAX_HALF_H, neededHalfH),
+    };
+  }
+
   public recenterOnPlayer(): void {
     this.cancelIntroGlide();
     this.isUserPanning = false;
+    if (this.playerRig && this.twinRig && this.twinRig.root.visible) {
+      const twinFrame = this.computeTwinFraming(
+        this.playerRig.currentX,
+        this.playerRig.currentZ,
+        this.twinRig.currentX,
+        this.twinRig.currentZ,
+      );
+      this.focusTarget = { x: twinFrame.x, z: twinFrame.z };
+      this.targetOrthoHalfH = twinFrame.halfH;
+      return;
+    }
     this.targetOrthoHalfH = DEFAULT_HALF_H;
     if (this.playerRig) {
       this.focusTarget = this.clampFocus(
@@ -928,23 +958,33 @@ export class DioramaRenderer implements IDioramaRenderer {
     const gx = firstGoal ? this.gridToWorldX(firstGoal.x) : px;
     const gz = firstGoal ? this.gridToWorldZ(firstGoal.y) : pz;
 
-    this.targetOrthoHalfH = DEFAULT_HALF_H;
-    this.currentOrthoHalfH = DEFAULT_HALF_H;
     this.isUserPanning = false;
     this.cancelIntroGlide();
 
-    if (firstGoal && Math.hypot(px - gx, pz - gz) > 2.8) {
-      this.currentFocus = { x: gx, z: gz };
-      this.focusTarget = { x: gx, z: gz };
-      this.introGlideTimer = window.setTimeout(() => {
-        this.introGlideTimer = null;
-        if (!this.disposed && !this.isUserPanning) {
-          this.focusTarget = this.clampFocus(px, pz);
-        }
-      }, 650);
+    if (initialSnapshot.twin) {
+      const tx = this.gridToWorldX(initialSnapshot.twin.x);
+      const tz = this.gridToWorldZ(initialSnapshot.twin.y);
+      const twinFrame = this.computeTwinFraming(px, pz, tx, tz);
+      this.targetOrthoHalfH = twinFrame.halfH;
+      this.currentOrthoHalfH = twinFrame.halfH;
+      this.currentFocus = { x: twinFrame.x, z: twinFrame.z };
+      this.focusTarget = { x: twinFrame.x, z: twinFrame.z };
     } else {
-      this.currentFocus = { x: px, z: pz };
-      this.focusTarget = { x: px, z: pz };
+      this.targetOrthoHalfH = DEFAULT_HALF_H;
+      this.currentOrthoHalfH = DEFAULT_HALF_H;
+      if (firstGoal && Math.hypot(px - gx, pz - gz) > 2.8) {
+        this.currentFocus = { x: gx, z: gz };
+        this.focusTarget = { x: gx, z: gz };
+        this.introGlideTimer = window.setTimeout(() => {
+          this.introGlideTimer = null;
+          if (!this.disposed && !this.isUserPanning) {
+            this.focusTarget = this.clampFocus(px, pz);
+          }
+        }, 650);
+      } else {
+        this.currentFocus = { x: px, z: pz };
+        this.focusTarget = { x: px, z: pz };
+      }
     }
 
     const width = Math.max(1, this.container.clientWidth);
@@ -1155,14 +1195,6 @@ export class DioramaRenderer implements IDioramaRenderer {
     // 8. Units
     if (this.playerRig) {
       this.prepareUnitTransition(this.playerRig, snapshot.player, durationMs);
-      if (snapshot.tick > 0) {
-        this.cancelIntroGlide();
-        this.isUserPanning = false;
-        this.focusTarget = this.clampFocus(
-          this.playerRig.targetX,
-          this.playerRig.targetZ
-        );
-      }
     }
     if (this.twinRig) {
       if (snapshot.twin) {
@@ -1170,6 +1202,26 @@ export class DioramaRenderer implements IDioramaRenderer {
         this.prepareUnitTransition(this.twinRig, snapshot.twin, durationMs);
       } else {
         this.twinRig.root.visible = false;
+      }
+    }
+
+    if (this.playerRig && snapshot.tick > 0) {
+      this.cancelIntroGlide();
+      this.isUserPanning = false;
+      if (this.twinRig && snapshot.twin) {
+        const twinFrame = this.computeTwinFraming(
+          this.playerRig.targetX,
+          this.playerRig.targetZ,
+          this.twinRig.targetX,
+          this.twinRig.targetZ,
+        );
+        this.focusTarget = { x: twinFrame.x, z: twinFrame.z };
+        this.targetOrthoHalfH = twinFrame.halfH;
+      } else {
+        this.focusTarget = this.clampFocus(
+          this.playerRig.targetX,
+          this.playerRig.targetZ
+        );
       }
     }
 
@@ -3312,10 +3364,9 @@ export class DioramaRenderer implements IDioramaRenderer {
     const placed: CandidateCell[] = [];
     let landmarkPlaced = false;
     let crabsPlaced = 0;
+    const heroPropCounts = new Map<WorldModelKey, number>();
+    const heroPropPositions: { key: WorldModelKey; wx: number; wz: number }[] = [];
     let starCrystalsPlaced = 0;
-    let starPillarsPlaced = 0;
-    let starObelisksPlaced = 0;
-    let starLanternsPlaced = 0;
 
     const palette = BIOME_PALETTES[level.biome];
 
@@ -3345,6 +3396,21 @@ export class DioramaRenderer implements IDioramaRenderer {
         hsl.l = Math.max(0.28, Math.min(0.78, hsl.l + (rng() - 0.5) * 0.16));
         base.setHSL(hsl.h, hsl.s, hsl.l);
         return base.getHex();
+      };
+
+      const canPlaceHeroProp = (
+        key: WorldModelKey,
+        maxPerLevel: number,
+        minSpacing = 2.6,
+      ): boolean => {
+        if ((heroPropCounts.get(key) ?? 0) >= maxPerLevel) return false;
+        return !heroPropPositions.some(
+          (p) => p.key === key && Math.hypot(p.wx - px, p.wz - pz) < minSpacing,
+        );
+      };
+      const recordHeroProp = (key: WorldModelKey): void => {
+        heroPropCounts.set(key, (heroPropCounts.get(key) ?? 0) + 1);
+        heroPropPositions.push({ key, wx: px, wz: pz });
       };
 
       const addOnShelf = (
@@ -3570,14 +3636,14 @@ export class DioramaRenderer implements IDioramaRenderer {
             // Twilight evergreen pine on a grassy terrace
             addOnShelf('hillSingleA', 0, -0.04, 0, 1.1 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
             addOnShelf(rng() > 0.4 ? 'treePine' : 'treeSingleA', 0, 0.24, 0, 0.62 + rng() * 0.1);
-          } else if (backRoll < 0.62 && starObelisksPlaced < 2) {
-            // Ancient carved obelisk on a sculpted rocky crag (max 2 per level)
-            starObelisksPlaced++;
+          } else if (backRoll < 0.62 && canPlaceHeroProp('statueObelisk', 2, 2.8)) {
+            // Ancient carved obelisk on a sculpted rocky crag (max 2 per level, well spaced)
+            recordHeroProp('statueObelisk');
             addOnShelf('mountainC', 0, -0.05, 0, 0.9, rng() * Math.PI * 2, varyCliffTint());
             addOnShelf('statueObelisk', 0, 0.26, 0, 0.62, Math.atan2(centerX - px, centerZ - pz));
-          } else if (backRoll < 0.82 && starLanternsPlaced < 2) {
+          } else if (backRoll < 0.82 && canPlaceHeroProp('lantern', 2, 2.8)) {
             // Warm glowing temple lantern on a weathered boulder shelf (max 2 per level)
-            starLanternsPlaced++;
+            recordHeroProp('lantern');
             addOnShelf('rockLarge', 0, -0.08, 0, 0.78 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
             const lant = addOnShelf('lantern', 0, 0.28, 0, 0.44, Math.atan2(centerX - px, centerZ - pz));
             if (lant) {
@@ -3600,9 +3666,9 @@ export class DioramaRenderer implements IDioramaRenderer {
             starCrystalsPlaced++;
             addOnShelf(rng() > 0.5 ? 'rockWide' : 'hillSingleB', 0, -0.06, 0, 0.92 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
             addStarCrystal(0, 0.24, 0, 0.85);
-          } else if (lowRoll < 0.7 && starPillarsPlaced < 2) {
-            // Single weathered stone pillar (capped at 2 per level!)
-            starPillarsPlaced++;
+          } else if (lowRoll < 0.7 && canPlaceHeroProp('pillarStone', 2, 2.8)) {
+            // Single weathered stone pillar (capped at 2 per level, never adjacent!)
+            recordHeroProp('pillarStone');
             addOnShelf('hillSingleB', 0, -0.05, 0, 1.04 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
             addOnShelf('pillarStone', 0, 0.22, 0, 0.48);
           } else if (lowRoll < 0.85) {
@@ -3616,39 +3682,64 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
       } else if (level.biome === 'pirate') {
-        // Pirate Cove (Chapter 9 — Twin Spirits): Strict 1-hero-prop-per-shelf rule (ZERO clipping!)
+        // Pirate Cove (Chapter 9 — Twin Spirits): Strict 1-hero-prop-per-shelf & Anti-Monotony Guard!
+        // Never place cannons/crates on jagged rocks (no clipping), never repeat wooden crates across hills!
         const coveStone = 0xc9b08a;
-        if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.68) {
           landmarkPlaced = true;
-          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24);
-          addOnShelf(rng() > 0.5 ? 'pirateWatchTower' : 'pirateDock', 0, 0.24, 0, 0.52, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24, rng() * Math.PI * 2, varyCliffTint());
+          const pMark: WorldModelKey = rng() > 0.5 ? 'pirateWatchTower' : 'pirateDock';
+          recordHeroProp(pMark);
+          addOnShelf(pMark, 0, 0.33, 0, 0.52, Math.atan2(centerX - px, centerZ - pz));
         } else if (useTallBackFeature) {
           const pRoll = rng();
-          if (pRoll < 0.5) {
-            addOnShelf('hillSingleA', 0, -0.04, 0, 1.14 + rng() * 0.16);
-            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', 0, 0.24, 0, 0.48);
-          } else if (pRoll < 0.8) {
-            addOnShelf('rockLarge', 0, -0.08, 0, 0.74 + rng() * 0.14, rng() * Math.PI * 2, coveStone);
-            addOnShelf('flagPirate', 0, 0.28, 0, 0.5);
-          } else {
+          if (pRoll < 0.48) {
+            addOnShelf('hillSingleA', 0, -0.04, 0, 1.12 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', 0, 0.31, 0, 0.48);
+          } else if (pRoll < 0.68 && canPlaceHeroProp('flagPirate', 1, 3.0)) {
+            // Single pirate pennant flag on flat grassy terrace (max 1 per level)
+            recordHeroProp('flagPirate');
+            addOnShelf('hillSingleA', 0, -0.04, 0, 1.1, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('flagPirate', 0, 0.33, 0, 0.52, Math.atan2(centerX - px, centerZ - pz));
+          } else if (pRoll < 0.86) {
+            // Sunlit sand-rock outcrop with single curved palm
             addOnShelf('rocksSandA', 0, -0.05, 0, 0.84, rng() * Math.PI * 2, varyCliffTint());
             addOnShelf('palmBend', 0, 0.28, 0, 0.44);
+          } else {
+            // Clean bare coastal crag for visual breathing room
+            addOnShelf('rockLarge', 0, -0.08, 0, 0.78 + rng() * 0.14, rng() * Math.PI * 2, coveStone);
           }
         } else {
-          // Varied low pirate shore: 1 clean centered prop per shelf (at most 1 subtle crab)
-          if (rng() < 0.5) {
-            addOnShelf(rng() > 0.5 ? 'rockWide' : 'rockSmall', 0, -0.08, 0, 0.64 + rng() * 0.16, rng() * Math.PI * 2, coveStone);
-          } else {
-            addOnShelf('hillSingleB', 0, -0.05, 0, 1.04 + rng() * 0.16);
-          }
-          const pLow: WorldModelKey = (['pirateBarrel', 'pirateCrate', 'pirateCannon'] as WorldModelKey[])[
-            Math.floor(rng() * 3)
-          ];
-          if (crabsPlaced < 1 && rng() < 0.25) {
+          // Varied low pirate shore: clean bare coastal boulders + flat grassy terraces with rare well-spaced props
+          const lowRoll = rng();
+          if (lowRoll < 0.4) {
+            // Clean bare sculpted coastal boulders (zero cannons/crates clipping through spiky rocks!)
+            const bKey: WorldModelKey = lowRoll < 0.16 ? 'rockWide' : lowRoll < 0.3 ? 'rockSmall' : 'rocksSandB';
+            addOnShelf(bKey, 0, -0.07, 0, bKey === 'rocksSandB' ? 0.86 : 0.66 + rng() * 0.16, rng() * Math.PI * 2, bKey === 'rocksSandB' ? varyCliffTint() : coveStone);
+          } else if (lowRoll < 0.62) {
+            // Grassy cove terrace with natural tropical flowers/foliage (or clean open grass)
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.04 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            if (rng() < 0.65) {
+              addOnShelf(rng() > 0.45 ? 'flower1Clump' : 'bushSmallFlowers', 0, 0.31, 0, rng() > 0.45 ? 0.38 : 0.24);
+            }
+          } else if (crabsPlaced < 1 && lowRoll < 0.75) {
+            // At most 1 subtle crab perched cleanly on top of a flat cove terrace
             crabsPlaced++;
-            addOnShelf('crab', 0, 0.24, 0, 0.22, Math.atan2(centerX - px, centerZ - pz));
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.04, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('crab', 0, 0.33, 0, 0.22, Math.atan2(centerX - px, centerZ - pz));
+          } else if (canPlaceHeroProp('pirateBarrel', 2, 2.8)) {
+            // Single weathered barrel resting cleanly ON TOP of flat grass (max 2 per level, well spaced)
+            recordHeroProp('pirateBarrel');
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.04 + rng() * 0.12, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('pirateBarrel', 0, 0.34, 0, 0.46, rng() * Math.PI * 2);
+          } else if (canPlaceHeroProp('pirateCannon', 1, 3.2)) {
+            // Single coastal cannon resting cleanly ON TOP of flat grass (max 1 per level, aimed seaward)
+            recordHeroProp('pirateCannon');
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.06, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('pirateCannon', 0, 0.34, 0, 0.46, Math.atan2(px - centerX, pz - centerZ));
           } else {
-            addOnShelf(pLow, 0, 0.24, 0, 0.46, Math.atan2(centerX - px, centerZ - pz));
+            // Fallback: clean bare sand-rock outcrop (never spam duplicate props!)
+            addOnShelf('rocksSandB', 0, -0.06, 0, 0.84 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
           }
         }
       } else {

@@ -52,9 +52,11 @@ These rules are **mandatory** whenever adding, modifying, or wiring 3D models, b
    - **Freshwater pond flora** (`waterlilyA/B`, `waterplantA/B`) → `meadow` / `lagoon` ONLY (never open-ocean biomes: `autumn`, `crystal`, `oasis`, `starlight`, `pirate`).
    - **Paper-thin modular wall facades** (`wallArch`, `wallDoorwayRound`) → NEVER placed standalone in the middle of an open island without connecting structure.
    - **Subtle wildlife accents** (`crab`) → capped at **at most 1 per level**, perched cleanly on a dry rock shore.
-2. **Anti-Monotony Rule:**
+2. **Anti-Monotony Guard (Code-Enforced):**
    - Never repeat the exact same rock or cliff model on more than `~35%` of shelves in a biome.
    - Every biome must blend at least **3 distinct base silhouettes** (e.g., grassy hills, smooth sculpted boulders, canyon crags) with per-clump tonal variance (`varyCliffTint()`) and distinct focal landmarks.
+   - **Mandatory `canPlaceHeroProp(key, maxPerLevel, minSpacing)` Guard:** Every non-foliage hero prop (shrines, towers, pillars, obelisks, lanterns, flags, cannons, barrels, crates) MUST be gated by `canPlaceHeroProp` + `recordHeroProp` in `DioramaRenderer.ts` so identical props can NEVER spawn adjacent to each other or exceed their per-level cap.
+   - **Never place props on jagged boulder piles (`rockWide`, `rockSmall`, `rockLarge`)** — those stay clean bare sculpted rock outcrops (zero cannons/crates clipping through rock peaks). Keep props on flat terraces (`hillSingleA/B`) at verified top surface `Y` (`~0.33`).
 
 ---
 
