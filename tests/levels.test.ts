@@ -200,6 +200,19 @@ describe('Curated & Daily Levels Verification', () => {
         }
       }
 
+      // 8b. Recall (return): if unlocked, optimal solution must actually use 'return'
+      if (level.allowedActions.includes('return')) {
+        const allInstrs = [
+          ...res.solution.main,
+          ...res.solution.r1,
+          ...res.solution.r2,
+        ];
+        const usedReturn = allInstrs.some((ins) => ins?.action === 'return');
+        if (!usedReturn) {
+          relevanceFailures.push(`${level.id} (${level.title.en}): Recall (return) action is never used`);
+        }
+      }
+
       // 9. Shifting memory runes: at least one tile's signal must actually change color
       if (flatTiles.some((t) => t.autoFlipSignal)) {
         const initStates = snaps[0].tileStates;

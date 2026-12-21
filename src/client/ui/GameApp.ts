@@ -113,9 +113,11 @@ function renderActionSvg(action: ActionKind, size = 22): string {
         <path d="M12 2.4L14.6 9.4L21.6 12L14.6 14.6L12 21.6L9.4 14.6L2.4 12L9.4 9.4L12 2.4Z"/>
       </svg>`;
     case 'return':
-      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 14L4 9L9 4"/>
-        <path d="M20 20V13C20 10.8 18.2 9 16 9H4"/>
+      // Ethereal dissolving totem octagon with rising spirit-recall arc & sparkle
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5.5 14.5L4 11L6.5 6.5L12 4.5L17.5 6.5L20 11L18.5 14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3.2 2.4" opacity="0.72"/>
+        <path d="M12 19.5V10.5M8.4 13.8L12 10L15.6 13.8" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="4.2" r="1.6" fill="currentColor"/>
       </svg>`;
   }
 }
@@ -1183,10 +1185,9 @@ export class GameApp {
         firstMissingIndex: number;
       } {
     const tutorial = this.currentLevel.tutorial;
-    const isGuided = this.isGuidedSpotlightLevel();
     if (
       !tutorial ||
-      (!isGuided && this.tutorialDismissed) ||
+      this.tutorialDismissed ||
       this.isPlaying ||
       this.showVictoryToast ||
       this.snapshotIndex > 0
@@ -1570,6 +1571,7 @@ export class GameApp {
     const shouldShowTutorial =
       Boolean(lvl.tutorial) &&
       this.isGuidedSpotlightLevel() &&
+      !this.tutorialDismissed &&
       !this.showVictoryToast &&
       !this.isPlaying &&
       this.snapshotIndex === 0;
@@ -1635,6 +1637,7 @@ export class GameApp {
           <div class="bust-portrait-frame">${renderCharacterBustSvg(appearance)}</div>
           <div class="tutorial-speech-bubble">
             <span class="tutorial-cloud-text"></span>
+            <button type="button" class="tutorial-dismiss-x" data-action="dismiss-tutorial" aria-label="${escapeHtml(this.t.close)}" title="${escapeHtml(this.t.close)}">×</button>
           </div>
         </div>
       `;
@@ -2407,6 +2410,10 @@ export class GameApp {
       const action = actionBtn.dataset.action;
       if (action === 'play-pause') {
         this.togglePlayPause();
+      } else if (action === 'dismiss-tutorial') {
+        this.sound.playMenuClick();
+        this.tutorialDismissed = true;
+        this.renderGameplayZones();
       } else if (action === 'cycle-speed') {
         this.sound.playMenuClick();
         this.cycleSpeed();
