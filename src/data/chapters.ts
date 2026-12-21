@@ -109,4 +109,16 @@ export const CHAPTERS: ChapterDef[] = [
       es: 'Guía a dos Espíritus Gemelos en paralelo por islas y puentes piratas.',
     },
   },
+  {
+    id: 10,
+    biome: 'starlight',
+    title: {
+      en: 'Grand Gauntlet',
+      es: 'Desafío Maestro',
+    },
+    subtitle: {
+      en: 'Combine stone pits, portals, shifting ice, spring pads, and twin spirits.',
+      es: 'Combina hoyos de piedra, portales, hielo, resortes y espíritus gemelos.',
+    },
+  },
 ];
