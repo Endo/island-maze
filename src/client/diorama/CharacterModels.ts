@@ -2067,9 +2067,9 @@ export class CharacterTurntablePreview {
     this.pedestalGeos.push(topGeo, trimGeo, ringGeo, mossGeo);
     this.pedestalMats.push(topMat, trimMat, ringMat, mossMat);
 
-    // Small beveled 3D dual-arrow rotate indicator floating cleanly beside the character
+    // Small beveled 3D dual-arrow rotate indicator floating cleanly off to the right of the pedestal
     this.spinCueGroup = new THREE.Group();
-    this.spinCueGroup.position.set(0.44, 0.06, 0.34);
+    this.spinCueGroup.position.set(0.76, 0.05, 0.12);
     this.spinCueGroup.rotation.set(0.24, 0, 0);
     this.scene.add(this.spinCueGroup);
 
@@ -2186,6 +2186,9 @@ export class CharacterTurntablePreview {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    // Keep the small 3D rotate indicator cleanly off to the right of the pedestal
+    const maxVisX = 0.14 + Math.tan((this.camera.fov * Math.PI) / 360) * 2.1 * this.camera.aspect - 0.12;
+    this.spinCueGroup.position.x = Math.min(0.78, Math.max(0.64, maxVisX * 0.92));
   }
 
   public dispose(): void {
@@ -2344,9 +2347,9 @@ export class CharacterTurntablePreview {
       eye.scale.y = eyeScaleY;
     }
 
-    // Gentle continuous spin & subtle float on the 3D rotate indicator beside the hero
+    // Gentle continuous spin & subtle float on the 3D rotate indicator beside the pedestal
     this.spinCueGroup.rotation.y = this.clockTime * 0.7;
-    this.spinCueGroup.position.y = 0.06 + Math.sin(this.clockTime * 2.2) * 0.008;
+    this.spinCueGroup.position.y = 0.05 + Math.sin(this.clockTime * 2.2) * 0.008;
   }
 }
 
