@@ -3375,16 +3375,16 @@ export class DioramaRenderer implements IDioramaRenderer {
           const landmarkKey: WorldModelKey =
             level.biome === 'lagoon'
               ? rng() > 0.5
-                ? 'wallDoorwayRound'
-                : 'fountainRound'
-              : (['towerBlue', 'wellBlue', 'windmillBlue', 'wallDoorwayRound'] as WorldModelKey[])[
-                  Math.floor(rng() * 4)
+                ? 'kaykitShrine'
+                : 'palmDetailedStraight'
+              : (['towerBlue', 'wellBlue', 'windmillBlue'] as WorldModelKey[])[
+                  Math.floor(rng() * 3)
                 ];
           const lScale =
-            landmarkKey === 'fountainRound'
-              ? 0.38
-              : landmarkKey === 'wallDoorwayRound'
-                ? 0.58
+            landmarkKey === 'kaykitShrine'
+              ? 0.58
+              : landmarkKey === 'palmDetailedStraight'
+                ? 0.54
                 : landmarkKey === 'wellBlue'
                   ? 0.62
                   : 0.48;
@@ -3474,15 +3474,15 @@ export class DioramaRenderer implements IDioramaRenderer {
         const warmSandStone = 0xdcc092;
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
           landmarkPlaced = true;
-          // Single centered solid stone landmark fitting cleanly inside the hex (NO palm crammed through it!)
+          // Single centered solid stone landmark fitting cleanly inside the hex (NO fountain clipping!)
           addOnShelf('hillSingleA', 0, -0.02, 0, 1.26);
-          const oasisLandmark: WorldModelKey = rng() > 0.5 ? 'fountainRound' : 'kaykitShrine';
+          const oasisLandmark: WorldModelKey = rng() > 0.45 ? 'kaykitShrine' : 'palmDetailedStraight';
           addOnShelf(
             oasisLandmark,
             0,
             0.28,
             0,
-            oasisLandmark === 'fountainRound' ? 0.42 : 0.58,
+            oasisLandmark === 'kaykitShrine' ? 0.58 : 0.54,
             Math.atan2(centerX - px, centerZ - pz)
           );
         } else if (useTallBackFeature) {
@@ -3552,10 +3552,10 @@ export class DioramaRenderer implements IDioramaRenderer {
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.68) {
           landmarkPlaced = true;
           addOnShelf('hillSingleA', 0, -0.02, 0, 1.26, rng() * Math.PI * 2, varyCliffTint());
-          const starLandmark: WorldModelKey = (['statueRing', 'kaykitShrine', 'towerBaseBlue', 'fountainRound'] as WorldModelKey[])[
-            Math.floor(rng() * 4)
+          const starLandmark: WorldModelKey = (['kaykitShrine', 'towerBaseBlue', 'pillarStone'] as WorldModelKey[])[
+            Math.floor(rng() * 3)
           ];
-          const sc = starLandmark === 'fountainRound' ? 0.42 : starLandmark === 'towerBaseBlue' ? 0.52 : 0.68;
+          const sc = starLandmark === 'towerBaseBlue' ? 0.52 : starLandmark === 'pillarStone' ? 0.58 : 0.64;
           addOnShelf(starLandmark, 0, 0.26, 0, sc, Math.atan2(centerX - px, centerZ - pz));
           const lant = addOnShelf('lantern', 0.36, 0.26, 0.2, 0.42);
           if (lant) {
@@ -3658,10 +3658,10 @@ export class DioramaRenderer implements IDioramaRenderer {
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
           landmarkPlaced = true;
           addOnShelf('hillSingleA', 0, -0.02, 0, 1.32, rng() * Math.PI * 2, palette.cliff);
-          const crysLandmark: WorldModelKey = (['towerBlue', 'wallDoorwayRound', 'towerBaseBlue', 'fountainRound'] as WorldModelKey[])[
-            Math.floor(rng() * 4)
+          const crysLandmark: WorldModelKey = (['towerBlue', 'towerBaseBlue', 'kaykitShrine'] as WorldModelKey[])[
+            Math.floor(rng() * 3)
           ];
-          const ls = crysLandmark === 'fountainRound' ? 0.4 : crysLandmark === 'wallDoorwayRound' ? 0.68 : 0.52;
+          const ls = crysLandmark === 'kaykitShrine' ? 0.6 : 0.52;
           addOnShelf(crysLandmark, 0, 0.28, 0, ls, Math.atan2(centerX - px, centerZ - pz));
           const lant = addOnShelf('lantern', 0.36, 0.28, 0.2, 0.42);
           if (lant) {
@@ -3798,7 +3798,7 @@ export class DioramaRenderer implements IDioramaRenderer {
       addProp('barrel', -0.4, 0.26, 0.28, 0.9);
     } else if (biome === 'oasis') {
       addProp('rocksSandA', 0, -0.06, 0, 1.15, rng() * Math.PI * 2, palette.cliff);
-      addProp(index % 2 === 0 ? 'palmDetailedStraight' : 'fountainRound', 0.08, 0.24, -0.06, index % 2 === 0 ? 0.58 : 0.46, Math.atan2(-ix, -iz));
+      addProp(index % 2 === 0 ? 'palmDetailedStraight' : 'kaykitShrine', 0.08, 0.24, -0.06, 0.56, Math.atan2(-ix, -iz));
       addProp('palmBend', -0.45, 0.2, 0.22, 0.48);
     } else if (biome === 'starlight') {
       addProp('mountainC', 0, -0.08, 0, 0.95, rng() * Math.PI * 2, palette.cliff);
