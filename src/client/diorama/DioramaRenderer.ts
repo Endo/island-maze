@@ -3454,30 +3454,33 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
       } else if (level.biome === 'oasis') {
-        // Portal Oasis (Chapter 7): Golden sand rocks, bent palms, cacti, ancient obelisks & beach crabs!
+        // Portal Oasis (Chapter 7): Rich varied golden/terracotta sand cliffs, vivid green palms, cacti, wildflowers & obelisks!
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.6) {
           landmarkPlaced = true;
-          addOnShelf('rocksSandA', 0, -0.04, 0, 0.92);
-          addOnShelf(rng() > 0.5 ? 'statueObelisk' : 'statueRing', 0, 0.22, 0, 0.62, Math.atan2(centerX - px, centerZ - pz));
-          addOnShelf('palmBend', -0.34, 0.18, -0.18, 0.44);
+          addOnShelf('rocksSandA', 0, -0.04, 0, 0.94, rng() * Math.PI * 2, varyCliffTint());
+          addOnShelf(rng() > 0.5 ? 'statueObelisk' : 'statueRing', 0, 0.28, 0, 0.64, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('palmBend', -0.34, 0.24, -0.18, 0.46);
+          addOnShelf('bushSmallFlowers', 0.3, 0.26, 0.22, 0.24);
         } else if (useTallBackFeature) {
-          addOnShelf(rng() > 0.5 ? 'rocksSandA' : 'rocksSandB', 0, -0.05, 0, 0.82 + rng() * 0.18);
-          if (rng() < 0.65) {
-            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.1, 0.2, -0.1, 0.44 + rng() * 0.1);
+          addOnShelf(rng() > 0.5 ? 'rocksSandA' : 'rocksSandB', 0, -0.05, 0, 0.84 + rng() * 0.18, rng() * Math.PI * 2, varyCliffTint());
+          if (rng() < 0.68) {
+            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.08, 0.28, -0.08, 0.46 + rng() * 0.1);
+            addOnShelf('grassSmall', 0.24, 0.28, 0.18, 0.34);
           } else {
-            addOnShelf(rng() > 0.5 ? 'cactusTall' : 'cactusShort', 0.05, 0.2, 0.05, 0.55);
+            addOnShelf(rng() > 0.5 ? 'cactusTall' : 'cactusShort', 0.05, 0.28, 0.05, 0.55);
+            addOnShelf('flower3Clump', -0.22, 0.26, 0.16, 0.36);
           }
         } else {
-          // Solid raised golden-sand rock terrace so crabs & cacti ALWAYS sit on dry land (never on water!)
-          addOnShelf('rocksSandB', 0, -0.02, 0, 0.96 + rng() * 0.16);
+          // Solid raised golden/ochre rock terrace with subtle cactus, oasis blooms & at most 1 subtle beach crab
+          addOnShelf('rocksSandB', 0, -0.02, 0, 0.96 + rng() * 0.16, rng() * Math.PI * 2, varyCliffTint());
           const roll = rng();
           if (roll < 0.35 && crabsPlaced < 1) {
             crabsPlaced++;
             addOnShelf('crab', (rng() - 0.5) * 0.14, 0.34, (rng() - 0.5) * 0.14, 0.22, Math.atan2(centerX - px, centerZ - pz));
-          } else if (roll < 0.72) {
+          } else if (roll < 0.7) {
             addOnShelf('cactusShort', 0.08, 0.32, 0.06, 0.44);
           } else {
-            addOnShelf('flower3Clump', 0.06, 0.32, 0.06, 0.36);
+            addOnShelf(rng() > 0.5 ? 'flower3Clump' : 'bushSmallFlowers', 0.06, 0.32, 0.06, rng() > 0.5 ? 0.36 : 0.22);
           }
         }
       } else if (level.biome === 'starlight') {
