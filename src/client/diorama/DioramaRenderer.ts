@@ -1475,38 +1475,38 @@ export class DioramaRenderer implements IDioramaRenderer {
       const ctx = c.getContext('2d');
       if (ctx) {
         const grad = ctx.createLinearGradient(0, 0, 0, 128);
-        grad.addColorStop(0, '#78553a');
-        grad.addColorStop(0.55, '#61422b');
-        grad.addColorStop(1, '#4a3220');
+        grad.addColorStop(0, '#c48f5c');
+        grad.addColorStop(0.55, '#a87546');
+        grad.addColorStop(1, '#8c5f36');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 128, 128);
 
-        // Weathered wood grain streaks & subtle age scratches
+        // Sun-bleached wood grain streaks & subtle age scratches
         for (let y = 0; y < 128; y += 2) {
-          const alpha = y % 6 === 0 ? 0.14 : 0.07;
-          ctx.fillStyle = y % 4 === 0 ? `rgba(30, 18, 10, ${alpha})` : `rgba(180, 150, 115, ${alpha * 0.7})`;
+          const alpha = y % 6 === 0 ? 0.12 : 0.06;
+          ctx.fillStyle = y % 4 === 0 ? `rgba(60, 36, 18, ${alpha})` : `rgba(235, 205, 165, ${alpha * 0.9})`;
           ctx.fillRect(0, y, 128, 1.4);
         }
         // Subtle weathered wood knots / dings
-        ctx.fillStyle = 'rgba(32, 20, 12, 0.28)';
+        ctx.fillStyle = 'rgba(65, 40, 20, 0.24)';
         ctx.beginPath();
         ctx.ellipse(34, 48, 9, 4, 0.1, 0, Math.PI * 2);
         ctx.ellipse(92, 82, 7, 3.5, -0.15, 0, Math.PI * 2);
         ctx.fill();
 
-        // Deep carved plank seams
+        // Crisp carved plank seams
         for (const py of [32, 64, 96]) {
-          ctx.fillStyle = 'rgba(24, 14, 7, 0.72)';
-          ctx.fillRect(0, py - 1.2, 128, 2.8);
-          ctx.fillStyle = 'rgba(175, 140, 102, 0.16)';
-          ctx.fillRect(0, py + 1.8, 128, 1.0);
+          ctx.fillStyle = 'rgba(54, 32, 14, 0.58)';
+          ctx.fillRect(0, py - 1.2, 128, 2.5);
+          ctx.fillStyle = 'rgba(238, 206, 164, 0.22)';
+          ctx.fillRect(0, py + 1.5, 128, 1.1);
         }
-        // Subtle aged bottom grime/moss patina
-        const patina = ctx.createLinearGradient(0, 98, 0, 128);
-        patina.addColorStop(0, 'rgba(38, 48, 32, 0)');
-        patina.addColorStop(1, 'rgba(38, 48, 32, 0.34)');
+        // Very subtle aged bottom wear patina
+        const patina = ctx.createLinearGradient(0, 102, 0, 128);
+        patina.addColorStop(0, 'rgba(62, 70, 48, 0)');
+        patina.addColorStop(1, 'rgba(62, 70, 48, 0.2)');
         ctx.fillStyle = patina;
-        ctx.fillRect(0, 98, 128, 30);
+        ctx.fillRect(0, 102, 128, 26);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -1536,31 +1536,31 @@ export class DioramaRenderer implements IDioramaRenderer {
     const woodMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.chestWoodTex ?? undefined,
-        color: 0xf2e8dc,
-        roughness: 0.8,
+        color: 0xfff5e8,
+        roughness: 0.72,
         metalness: 0.02,
       })
     );
     const darkWoodMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.chestWoodTex ?? undefined,
-        color: 0xb8a390,
-        roughness: 0.86,
+        color: 0xdcc4aa,
+        roughness: 0.78,
         metalness: 0.02,
       })
     );
     const agedBronzeMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x9c7c48,
-        roughness: 0.54,
-        metalness: 0.48,
+        color: 0xc9a361,
+        roughness: 0.48,
+        metalness: 0.44,
       })
     );
     const forgedIronMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x4c4843,
-        roughness: 0.68,
-        metalness: 0.52,
+        color: 0x736d65,
+        roughness: 0.62,
+        metalness: 0.46,
       })
     );
     const keyholeMat = this.trackMat(
