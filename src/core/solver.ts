@@ -123,7 +123,10 @@ export function solveLevel(
     if (statesExplored >= maxSearchPrograms) break;
 
     const splits = buildSplits(level, k);
-    const maxCondsForK = usableSignals.length > 0 ? Math.min(k, Math.max(2, usableSignals.length)) : 0;
+    const maxCondsForK =
+      usableSignals.length > 0
+        ? Math.min(k, Math.max(level.allowedActions.includes('return') ? 3 : 2, usableSignals.length))
+        : 0;
 
     for (let targetConds = 0; targetConds <= maxCondsForK; targetConds++) {
       if (statesExplored >= maxSearchPrograms) break;
@@ -288,7 +291,8 @@ export function solveLevel(
               }
 
               // Prune unreachable slots after unconditional self-tail-call
-              if (!isCond && slotIdx < trackLen - 1) {
+              // (unless 'return' is allowed, which enables post-recursion unwinding after an earlier conditional Recall!)
+              if (!isCond && slotIdx < trackLen - 1 && !level.allowedActions.includes('return')) {
                 if (track === 'r1' && instr.action === 'call1') continue;
                 if (track === 'r2' && instr.action === 'call2') continue;
               }
