@@ -211,6 +211,56 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
   acorns: '/models/world/autumn-extra/acorns.glb',
 };
 
+const NORMALIZED_TARGET_SPAN: Partial<Record<WorldModelKey, number>> = {
+  // Kenney Pirate Kit
+  palmBend: 2.0,
+  palmStraight: 2.0,
+  palmDetailedStraight: 2.0,
+  rocksSandA: 1.35,
+  rocksSandB: 1.35,
+  patchSandFoliage: 1.25,
+  shipPirateSmall: 3.2,
+  shipPirateMedium: 3.6,
+  shipWreck: 3.0,
+  boatRowSmall: 1.2,
+  pirateDock: 1.7,
+  pirateWatchTower: 2.0,
+  flagPirate: 1.4,
+  pirateBarrel: 0.9,
+  pirateCrate: 0.9,
+  pirateCannon: 1.1,
+  // LowPoly Jungle Temple
+  totemPole: 1.8,
+  stepPyramid: 2.4,
+  serpentStatue: 1.6,
+  stoneHead: 1.5,
+  templeGate: 2.2,
+  smallShrine: 1.4,
+  kaykitShrine: 1.6,
+  jadeCrystal: 1.1,
+  tikiTorch: 1.3,
+  bananaPlant: 1.5,
+  giantFern: 1.3,
+  giantLily: 1.2,
+  templePillar: 1.7,
+  templePillarBroken: 1.2,
+  explorerTent: 1.5,
+  // Nature extra + Crab + Autumn extra
+  cactusShort: 1.1,
+  cactusTall: 1.5,
+  statueObelisk: 1.9,
+  statueRing: 1.8,
+  tentOpen: 1.5,
+  campfireStones: 1.0,
+  canoe: 1.4,
+  treeOakFall: 2.0,
+  treeDetailedFall: 2.0,
+  crab: 0.9,
+  autumnPine: 1.8,
+  stoneLamp: 1.1,
+  acorns: 0.75,
+};
+
 const WEATHERED_TERRAIN_KEYS = new Set<WorldModelKey>([
   'hillsATrees',
   'hillsBTrees',
@@ -397,6 +447,16 @@ class WorldAssetLibrary {
           });
 
           raw.updateMatrixWorld(true);
+          const preBox = new THREE.Box3().setFromObject(raw);
+          const preSize = new THREE.Vector3();
+          preBox.getSize(preSize);
+          const targetSpan = NORMALIZED_TARGET_SPAN[key];
+          const maxSpan = Math.max(preSize.x, preSize.y, preSize.z);
+          if (targetSpan !== undefined && maxSpan > 1e-5) {
+            raw.scale.multiplyScalar(targetSpan / maxSpan);
+            raw.updateMatrixWorld(true);
+          }
+
           const box = new THREE.Box3().setFromObject(raw);
           const size = new THREE.Vector3();
           const center = new THREE.Vector3();

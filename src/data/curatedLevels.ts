@@ -1788,8 +1788,38 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 8.6,
     tutorial: {
       highlightPalette: 'call2',
-      en: 'Totem [2] is unlocked! Put 2 steps in Totem [1], then use Totem [1] inside Totem [2]!',
-      es: '¡Tótem [2] desbloqueado! Pon 2 pasos en Tótem [1] y usa Tótem [1] dentro de Tótem [2].',
+      en: 'Welcome to the Temple of Twin Totems! Team up Totem 1 and Totem 2 to reach the chest.',
+      es: '¡Bienvenido al Templo de los Tótems Gemelos! Combina Tótem 1 y Tótem 2 para llegar al cofre.',
+      guidedStages: [
+        {
+          track: 'r1',
+          expectedActions: ['forward', 'forward'],
+          highlightAction: 'forward',
+          en: 'Welcome to the Temple of Twin Totems! First, teach Totem 1 a quick 2-step stride—tap Forward twice.',
+          es: '¡Bienvenido al Templo de los Tótems Gemelos! Primero enseña a Tótem 1 un paso doble: toca Avanzar dos veces.',
+        },
+        {
+          track: 'r2',
+          expectedActions: ['call1'],
+          highlightAction: 'call1',
+          en: 'Now unlock the magic of Totem 2! Drop Totem 1 inside Totem 2 so they team up together.',
+          es: '¡Ahora descubre la magia del Tótem 2! Pon Tótem 1 dentro de Tótem 2 para que trabajen juntos.',
+        },
+        {
+          track: 'r2',
+          expectedActions: ['call1', 'right'],
+          highlightAction: 'right',
+          en: 'Add Turn Right next—now Totem 2 walks 2 steps AND turns the corner!',
+          es: '¡Agrega Girar Der. al lado: ahora Tótem 2 avanza 2 pasos y dobla la esquina!',
+        },
+        {
+          track: 'main',
+          expectedActions: ['call2', 'call2', 'call2'],
+          highlightAction: 'call2',
+          en: 'Place Totem 2 three times in your Path and watch your two tricks team up for the treasure!',
+          es: '¡Pon Tótem 2 tres veces en tu Camino y mira a tus dos trucos conseguir el tesoro!',
+        },
+      ],
     },
   },
   {
