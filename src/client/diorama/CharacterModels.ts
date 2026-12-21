@@ -2000,73 +2000,69 @@ export class CharacterTurntablePreview {
     this.pedestalGeos.push(topGeo, trimGeo, ringGeo, mossGeo);
     this.pedestalMats.push(topMat, trimMat, ringMat, mossMat);
 
-    // Discrete, slim 3D wrap-around spin-orbit arrow hugging the pedestal rim
+    // Small beveled 3D dual-arrow rotate indicator floating cleanly beside the character
     this.spinCueGroup = new THREE.Group();
+    this.spinCueGroup.position.set(0.44, 0.06, 0.34);
+    this.spinCueGroup.rotation.set(0.24, 0, 0);
     this.scene.add(this.spinCueGroup);
 
-    const cueRadius = 0.62;
-    const cueY = -0.02;
-    const halfArc = 1.48;
-    const arcPts: THREE.Vector3[] = [];
-    const segs = 36;
-    for (let i = 0; i <= segs; i++) {
-      const th = -halfArc + (2 * halfArc * i) / segs;
-      arcPts.push(
-        new THREE.Vector3(
-          cueRadius * Math.sin(th),
-          cueY,
-          cueRadius * Math.cos(th)
-        )
-      );
-    }
-    const arcCurve = new THREE.CatmullRomCurve3(arcPts);
-    const arcTubeGeo = new THREE.TubeGeometry(arcCurve, 36, 0.0075, 8, false);
+    const buildRotateArrowGeo = (): THREE.ExtrudeGeometry => {
+      const rIn = 0.056;
+      const rOut = 0.076;
+      const rMid = (rIn + rOut) * 0.5;
+      const startA = 0.34;
+      const headBaseA = 2.46;
+      const tipA = 2.86;
+      const arcSteps = 22;
+
+      const shape = new THREE.Shape();
+      // Start at inner tail
+      shape.moveTo(Math.cos(startA) * rIn, Math.sin(startA) * rIn);
+      // Outer tail corner -> sweep outer arc to arrowhead base
+      shape.lineTo(Math.cos(startA) * rOut, Math.sin(startA) * rOut);
+      for (let i = 1; i <= arcSteps; i++) {
+        const a = startA + ((headBaseA - startA) * i) / arcSteps;
+        shape.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+      }
+      // Crisp 3D arrowhead flare + tip
+      shape.lineTo(Math.cos(headBaseA) * (rOut + 0.017), Math.sin(headBaseA) * (rOut + 0.017));
+      shape.lineTo(Math.cos(tipA) * rMid, Math.sin(tipA) * rMid);
+      shape.lineTo(Math.cos(headBaseA) * (rIn - 0.017), Math.sin(headBaseA) * (rIn - 0.017));
+      // Sweep inner arc back to tail
+      for (let i = arcSteps; i >= 0; i--) {
+        const a = startA + ((headBaseA - startA) * i) / arcSteps;
+        shape.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+      }
+      shape.closePath();
+
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.014,
+        bevelEnabled: true,
+        bevelThickness: 0.0045,
+        bevelSize: 0.0038,
+        bevelSegments: 3,
+      });
+      // Center thickness on Y=0 and lay flat in XZ plane
+      geo.translate(0, 0, -0.007);
+      geo.rotateX(-Math.PI / 2);
+      return geo;
+    };
+
+    const cueArrowGeo = buildRotateArrowGeo();
     const cueMat = new THREE.MeshStandardMaterial({
-      color: 0x3b8ce2,
-      emissive: 0x1c5ea8,
-      emissiveIntensity: 0.18,
-      roughness: 0.32,
+      color: 0x2bb8d6,
+      emissive: 0x126b88,
+      emissiveIntensity: 0.16,
+      roughness: 0.34,
       metalness: 0.08,
-      transparent: true,
-      opacity: 0.76,
     });
-    const arcMesh = new THREE.Mesh(arcTubeGeo, cueMat);
-    this.spinCueGroup.add(arcMesh);
 
-    const coneGeo = new THREE.ConeGeometry(0.022, 0.05, 10);
-    const upAxis = new THREE.Vector3(0, 1, 0);
+    const arrowA = new THREE.Mesh(cueArrowGeo, cueMat);
+    const arrowB = new THREE.Mesh(cueArrowGeo, cueMat);
+    arrowB.rotation.y = Math.PI;
+    this.spinCueGroup.add(arrowA, arrowB);
 
-    const leftTipTheta = -halfArc;
-    const leftTangent = new THREE.Vector3(
-      -Math.cos(leftTipTheta),
-      0,
-      Math.sin(leftTipTheta)
-    ).normalize();
-    const leftCone = new THREE.Mesh(coneGeo, cueMat);
-    leftCone.position.set(
-      cueRadius * Math.sin(leftTipTheta),
-      cueY,
-      cueRadius * Math.cos(leftTipTheta)
-    );
-    leftCone.quaternion.setFromUnitVectors(upAxis, leftTangent);
-    this.spinCueGroup.add(leftCone);
-
-    const rightTipTheta = halfArc;
-    const rightTangent = new THREE.Vector3(
-      Math.cos(rightTipTheta),
-      0,
-      -Math.sin(rightTipTheta)
-    ).normalize();
-    const rightCone = new THREE.Mesh(coneGeo, cueMat);
-    rightCone.position.set(
-      cueRadius * Math.sin(rightTipTheta),
-      cueY,
-      cueRadius * Math.cos(rightTipTheta)
-    );
-    rightCone.quaternion.setFromUnitVectors(upAxis, rightTangent);
-    this.spinCueGroup.add(rightCone);
-
-    this.pedestalGeos.push(arcTubeGeo, coneGeo);
+    this.pedestalGeos.push(cueArrowGeo);
     this.pedestalMats.push(cueMat);
 
     this.popGroup = new THREE.Group();
@@ -2280,6 +2276,10 @@ export class CharacterTurntablePreview {
     for (const eye of this.rig.eyeMeshes) {
       eye.scale.y = eyeScaleY;
     }
+
+    // Gentle continuous spin & subtle float on the 3D rotate indicator beside the hero
+    this.spinCueGroup.rotation.y = this.clockTime * 0.7;
+    this.spinCueGroup.position.y = 0.06 + Math.sin(this.clockTime * 2.2) * 0.008;
   }
 }
 
