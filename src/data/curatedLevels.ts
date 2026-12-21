@@ -2121,10 +2121,6 @@ export const CURATED_LEVELS: LevelDef[] = [
     allowedSignals: [],
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 6 },
     difficultyScore: 9.2,
-    tutorial: {
-      en: 'One spirit hits the switch to raise the drawbridge for their twin!',
-      es: '¡Un espíritu activa el botón para levantar el puente de su gemelo!',
-    },
   },
   {
     id: 'ch9-4',
