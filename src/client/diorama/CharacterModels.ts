@@ -51,15 +51,15 @@ function computeColors(appearance: CharacterAppearance, isTwin: boolean) {
   const headband = new THREE.Color(hasHeadband ? appearance.headbandColor : '#4d9057');
 
   if (isTwin) {
-    const spiritMint = new THREE.Color(0x72efdd);
-    const spiritLight = new THREE.Color(0xd8fff9);
-    const spiritCyan = new THREE.Color(0x48bfe3);
-    furMain.lerp(spiritMint, 0.58);
-    furAccent.lerp(spiritLight, 0.62);
-    furStripe.lerp(spiritCyan, 0.55);
-    vest.lerp(spiritCyan, 0.55);
-    vestTrim.lerp(spiritMint, 0.55);
-    headband.lerp(spiritMint, 0.48);
+    const spiritBlue = new THREE.Color(0x5ec8ff);
+    const spiritGlow = new THREE.Color(0xd2f1ff);
+    const spiritDeep = new THREE.Color(0x2d7ef7);
+    furMain.lerp(spiritBlue, 0.8);
+    furAccent.lerp(spiritGlow, 0.84);
+    furStripe.lerp(spiritDeep, 0.78);
+    vest.lerp(spiritDeep, 0.76);
+    vestTrim.lerp(spiritBlue, 0.76);
+    headband.lerp(spiritBlue, 0.74);
   }
 
   return { furMain, furAccent, furStripe, vest, vestTrim, headband, hasHeadband };
@@ -94,12 +94,12 @@ export function buildAnimalCharacterRig(
       new THREE.MeshStandardMaterial({
         name: slotName,
         color,
-        roughness,
-        metalness: 0.03,
+        roughness: isTwin ? 0.34 : roughness,
+        metalness: isTwin ? 0.08 : 0.03,
         transparent: isTwin,
-        opacity: isTwin ? 0.85 : 1,
-        emissive: isTwin ? 0x2ec4b6 : 0x000000,
-        emissiveIntensity: isTwin ? 0.26 : 0,
+        opacity: isTwin ? 0.58 : 1,
+        emissive: isTwin ? 0x2c96ff : 0x000000,
+        emissiveIntensity: isTwin ? 0.52 : 0,
       })
     );
 
@@ -112,26 +112,32 @@ export function buildAnimalCharacterRig(
 
   const darkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x181722,
+      color: isTwin ? 0x0f2d5e : 0x181722,
+      emissive: isTwin ? 0x1c64d4 : 0x000000,
+      emissiveIntensity: isTwin ? 0.35 : 0,
       roughness: 0.18,
       transparent: isTwin,
-      opacity: isTwin ? 0.9 : 1,
+      opacity: isTwin ? 0.76 : 1,
     })
   );
   const leatherMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x457b80 : 0x744428,
-      roughness: 0.65,
+      color: isTwin ? 0x3b86e8 : 0x744428,
+      emissive: isTwin ? 0x2274e6 : 0x000000,
+      emissiveIntensity: isTwin ? 0.45 : 0,
+      roughness: isTwin ? 0.36 : 0.65,
       transparent: isTwin,
-      opacity: isTwin ? 0.86 : 1,
+      opacity: isTwin ? 0.56 : 1,
     })
   );
   const darkLeatherMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x356066 : 0x4e2d1a,
-      roughness: 0.72,
+      color: isTwin ? 0x2463c4 : 0x4e2d1a,
+      emissive: isTwin ? 0x1b5fd4 : 0x000000,
+      emissiveIntensity: isTwin ? 0.42 : 0,
+      roughness: isTwin ? 0.38 : 0.72,
       transparent: isTwin,
-      opacity: isTwin ? 0.86 : 1,
+      opacity: isTwin ? 0.56 : 1,
     })
   );
   const pantsMat = trackMat(
@@ -139,14 +145,16 @@ export function buildAnimalCharacterRig(
       color:
         appearance.species === 'capybara'
           ? isTwin
-            ? 0x66a3a6
+            ? 0x4ea3f5
             : 0x9b8461
           : isTwin
-            ? 0x3e6a70
+            ? 0x2f72d9
             : 0x4a382b,
-      roughness: 0.78,
+      emissive: isTwin ? 0x2176eb : 0x000000,
+      emissiveIntensity: isTwin ? 0.44 : 0,
+      roughness: isTwin ? 0.38 : 0.78,
       transparent: isTwin,
-      opacity: isTwin ? 0.86 : 1,
+      opacity: isTwin ? 0.56 : 1,
     })
   );
   const shirtMat = trackMat(
@@ -154,77 +162,107 @@ export function buildAnimalCharacterRig(
       color:
         appearance.species === 'cat'
           ? isTwin
-            ? 0x56ab9f
+            ? 0x60bdff
             : 0x4b774e
           : isTwin
-            ? 0x8ad1cc
+            ? 0x8cd8ff
             : 0xcab38b,
-      roughness: 0.72,
+      emissive: isTwin ? 0x3098ff : 0x000000,
+      emissiveIntensity: isTwin ? 0.48 : 0,
+      roughness: isTwin ? 0.36 : 0.72,
       transparent: isTwin,
-      opacity: isTwin ? 0.86 : 1,
+      opacity: isTwin ? 0.56 : 1,
     })
   );
   const scarfMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x3c6e73 : 0x3d2e26,
-      roughness: 0.84,
+      color: isTwin ? 0x357fe0 : 0x3d2e26,
+      emissive: isTwin ? 0x2270e0 : 0x000000,
+      emissiveIntensity: isTwin ? 0.44 : 0,
+      roughness: isTwin ? 0.4 : 0.84,
       transparent: isTwin,
-      opacity: isTwin ? 0.86 : 1,
+      opacity: isTwin ? 0.58 : 1,
     })
   );
   const whiteMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.35,
+      color: isTwin ? 0xe8f9ff : 0xffffff,
+      emissive: isTwin ? 0x8ce2ff : 0xffffff,
+      emissiveIntensity: isTwin ? 0.85 : 0.35,
       roughness: 0.2,
+      transparent: isTwin,
+      opacity: isTwin ? 0.86 : 1,
     })
   );
   const featherTipMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x72efdd : 0xd45d3a,
-      roughness: 0.55,
+      color: isTwin ? 0xa3e4ff : 0xd45d3a,
+      emissive: isTwin ? 0x3fa9ff : 0x000000,
+      emissiveIntensity: isTwin ? 0.55 : 0,
+      roughness: isTwin ? 0.34 : 0.55,
+      transparent: isTwin,
+      opacity: isTwin ? 0.62 : 1,
     })
   );
   const goldMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xf4c152,
-      emissive: 0xd99100,
-      emissiveIntensity: 0.18,
-      roughness: 0.28,
-      metalness: 0.52,
+      color: isTwin ? 0x9ce2ff : 0xf4c152,
+      emissive: isTwin ? 0x42b0ff : 0xd99100,
+      emissiveIntensity: isTwin ? 0.62 : 0.18,
+      roughness: 0.26,
+      metalness: isTwin ? 0.2 : 0.52,
+      transparent: isTwin,
+      opacity: isTwin ? 0.68 : 1,
     })
   );
   const mouthInsideMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x4a1622,
+      color: isTwin ? 0x1a4b9c : 0x4a1622,
+      emissive: isTwin ? 0x1652b8 : 0x000000,
+      emissiveIntensity: isTwin ? 0.3 : 0,
       roughness: 0.75,
+      transparent: isTwin,
+      opacity: isTwin ? 0.62 : 1,
     })
   );
   const tongueMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x7de2d1 : 0xe86f88,
+      color: isTwin ? 0x7dd3fc : 0xe86f88,
+      emissive: isTwin ? 0x38bdf8 : 0x000000,
+      emissiveIntensity: isTwin ? 0.45 : 0,
       roughness: 0.45,
+      transparent: isTwin,
+      opacity: isTwin ? 0.64 : 1,
     })
   );
   const pinkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x8aeae0 : 0xf08ca2,
+      color: isTwin ? 0x93d5ff : 0xf08ca2,
+      emissive: isTwin ? 0x389bff : 0x000000,
+      emissiveIntensity: isTwin ? 0.48 : 0,
       roughness: 0.48,
+      transparent: isTwin,
+      opacity: isTwin ? 0.6 : 1,
     })
   );
   const amberIrisMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x64dfdf : 0xd99b26,
-      emissive: isTwin ? 0x2ec4b6 : 0x6b4400,
-      emissiveIntensity: 0.18,
+      color: isTwin ? 0x8ce8ff : 0xd99b26,
+      emissive: isTwin ? 0x38c0ff : 0x6b4400,
+      emissiveIntensity: isTwin ? 0.85 : 0.18,
       roughness: 0.2,
+      transparent: isTwin,
+      opacity: isTwin ? 0.84 : 1,
     })
   );
   const snoutTaupeMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isTwin ? 0x5ea3a8 : 0x6f5c53,
-      roughness: 0.62,
+      color: isTwin ? 0x59b2f5 : 0x6f5c53,
+      emissive: isTwin ? 0x2682eb : 0x000000,
+      emissiveIntensity: isTwin ? 0.45 : 0,
+      roughness: isTwin ? 0.36 : 0.62,
+      transparent: isTwin,
+      opacity: isTwin ? 0.58 : 1,
     })
   );
 
@@ -288,15 +326,48 @@ export function buildAnimalCharacterRig(
     arrowGeo.rotateX(-Math.PI / 2);
     const arrowMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isTwin ? 0x90f1ef : 0xffe066,
-        emissive: isTwin ? 0x38d9c8 : 0xffc300,
-        emissiveIntensity: 0.85,
+        color: isTwin ? 0x8be2ff : 0xffe066,
+        emissive: isTwin ? 0x269aff : 0xffc300,
+        emissiveIntensity: isTwin ? 1.15 : 0.85,
         roughness: 0.2,
       })
     );
     const arrowMesh = new THREE.Mesh(arrowGeo, arrowMat);
     arrowMesh.position.set(0, 0.018, -0.37);
     root.add(arrowMesh);
+  }
+
+  // Soft ethereal blue spectral aura ring & ground glow under Twin Spirit
+  if (isTwin) {
+    const auraGeo = trackGeo(new THREE.RingGeometry(0.12, 0.34, 28));
+    auraGeo.rotateX(-Math.PI / 2);
+    const auraMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x5ccdff,
+        transparent: true,
+        opacity: 0.46,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+    auraMesh.position.set(0, 0.022, 0);
+    root.add(auraMesh);
+
+    const coreGlowGeo = trackGeo(new THREE.CircleGeometry(0.22, 24));
+    coreGlowGeo.rotateX(-Math.PI / 2);
+    const coreGlowMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x389bff,
+        transparent: true,
+        opacity: 0.32,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const coreGlowMesh = new THREE.Mesh(coreGlowGeo, coreGlowMat);
+    coreGlowMesh.position.set(0, 0.016, 0);
+    root.add(coreGlowMesh);
   }
 
   // Shared helper: Build articulated adventurer leg + cuffed laced leather boot
