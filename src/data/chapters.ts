@@ -121,4 +121,16 @@ export const CHAPTERS: ChapterDef[] = [
       es: 'Combina hoyos de piedra, portales, hielo, resortes y espíritus gemelos.',
     },
   },
+  {
+    id: 11,
+    biome: 'crystal',
+    title: {
+      en: 'Echoes Return',
+      es: 'Regreso del Eco',
+    },
+    subtitle: {
+      en: 'Save moves after an amber Totem echo and watch them play back step by step.',
+      es: 'Guarda pasos tras un eco ámbar y mira cómo se reproducen al regresar.',
+    },
+  },
 ];
