@@ -10,6 +10,7 @@ const CHAR_MAP: Record<string, TileKind> = {
   'S': 'slide',
   'B': 'bounce',
   'C': 'crumble',
+  'P': 'pit',
 };
 
 function makeGrid(rows: string[], overrides: GridOverride[] = []): TileDef[][] {
@@ -2019,7 +2020,7 @@ export const CURATED_LEVELS: LevelDef[] = [
   },
 
   // =========================================================================
-  // CHAPTER 9: Pirate Cove — Twin Spirits Concurrency & Synchronization (6 Levels)
+  // CHAPTER 9: Pirate Cove — Twin Spirits Concurrency & Synchronization (10 Levels)
   // =========================================================================
   {
     id: 'ch9-1',
@@ -2127,6 +2128,156 @@ export const CURATED_LEVELS: LevelDef[] = [
     chapterId: 9,
     orderInChapter: 4,
     title: {
+      en: 'Ghost Beacon',
+      es: 'Faro Fantasma',
+    },
+    biome: 'pirate',
+    width: 7,
+    height: 6,
+    grid: makeGrid(
+      [
+        '~~~~~~~',
+        '..G~..G',
+        '.~~~.~~',
+        '.~~~.~~',
+        '.~~~.~~',
+        '~~~~~~~',
+      ],
+      [
+        [4, 1, { signal: 'amber' }],
+      ],
+    ),
+    start: { x: 0, y: 4, dir: 0 },
+    twinStart: { x: 4, y: 4, dir: 0 },
+    bonusItems: [
+      { x: 1, y: 1 },
+      { x: 5, y: 1 },
+    ],
+    slotLimits: { main: 1, r1: 4, r2: 0 },
+    allowedActions: ['forward', 'left', 'right', 'call1'],
+    allowedSignals: ['amber'],
+    stars: { goldMaxBlocks: 4, silverMaxBlocks: 5 },
+    difficultyScore: 9.3,
+    tutorial: {
+      en: 'Only your Twin Spirit steps on the amber rune—and it guides both of you!',
+      es: '¡Solo tu Espíritu Gemelo pisa la runa ámbar, y guía a los dos!',
+    },
+  },
+  {
+    id: 'ch9-5',
+    chapterId: 9,
+    orderInChapter: 5,
+    title: {
+      en: 'Two Voices',
+      es: 'Dos Voces',
+    },
+    biome: 'pirate',
+    width: 7,
+    height: 6,
+    grid: makeGrid(
+      [
+        '~~G~~~G',
+        '~~.~~~.',
+        '...~...',
+        '.~~~.~~',
+        '.~~~.~~',
+        '~~~~~~~',
+      ],
+      [
+        [0, 2, { signal: 'amber' }],
+        [6, 2, { signal: 'coral' }],
+      ],
+    ),
+    start: { x: 0, y: 4, dir: 0 },
+    twinStart: { x: 4, y: 4, dir: 0 },
+    bonusItems: [
+      { x: 2, y: 1 },
+      { x: 6, y: 1 },
+    ],
+    slotLimits: { main: 1, r1: 5, r2: 0 },
+    allowedActions: ['forward', 'left', 'right', 'call1'],
+    allowedSignals: ['amber', 'coral'],
+    stars: { goldMaxBlocks: 5, silverMaxBlocks: 6 },
+    difficultyScore: 9.4,
+  },
+  {
+    id: 'ch9-6',
+    chapterId: 9,
+    orderInChapter: 6,
+    title: {
+      en: 'Sunken Socket',
+      es: 'Hoyo de Piedra',
+    },
+    biome: 'pirate',
+    width: 7,
+    height: 5,
+    grid: makeGrid([
+      '~~~~~~~',
+      '~~.P.G~',
+      '~~....G',
+      '~~~.~~~',
+      '~~~~~~~',
+    ]),
+    start: { x: 2, y: 2, dir: 0 },
+    twinStart: { x: 3, y: 3, dir: 0 },
+    movableBlocks: [{ x: 3, y: 2 }],
+    bonusItems: [
+      { x: 4, y: 1 },
+      { x: 5, y: 2 },
+    ],
+    slotLimits: { main: 6, r1: 0, r2: 0 },
+    allowedActions: ['forward', 'left', 'right'],
+    allowedSignals: [],
+    stars: { goldMaxBlocks: 5, silverMaxBlocks: 6 },
+    difficultyScore: 9.4,
+    tutorial: {
+      en: 'Push a boulder into a stone pit to fill it and make a bridge for your twin!',
+      es: '¡Empuja una roca al hoyo de piedra para rellenarlo y crear un puente!',
+    },
+  },
+  {
+    id: 'ch9-7',
+    chapterId: 9,
+    orderInChapter: 7,
+    title: {
+      en: 'Stone & Signal',
+      es: 'Roca y Señal',
+    },
+    biome: 'pirate',
+    width: 7,
+    height: 6,
+    grid: makeGrid(
+      [
+        '~~~G~G~',
+        '~~~.~.~',
+        '~..P..~',
+        '~.~.~~~',
+        '~.~.~~~',
+        '~~~~~~~',
+      ],
+      [
+        [1, 2, { signal: 'amber' }],
+        [5, 2, { signal: 'coral' }],
+      ],
+    ),
+    start: { x: 1, y: 4, dir: 0 },
+    twinStart: { x: 3, y: 4, dir: 0 },
+    movableBlocks: [{ x: 3, y: 3 }],
+    bonusItems: [
+      { x: 2, y: 2 },
+      { x: 3, y: 1 },
+    ],
+    slotLimits: { main: 1, r1: 5, r2: 0 },
+    allowedActions: ['forward', 'left', 'right', 'call1'],
+    allowedSignals: ['amber', 'coral'],
+    stars: { goldMaxBlocks: 5, silverMaxBlocks: 6 },
+    difficultyScore: 9.5,
+  },
+  {
+    id: 'ch9-8',
+    chapterId: 9,
+    orderInChapter: 8,
+    title: {
       en: 'Symmetric Spirits',
       es: 'Espíritus Simétricos',
     },
@@ -2148,12 +2299,12 @@ export const CURATED_LEVELS: LevelDef[] = [
     allowedActions: ['forward', 'left', 'right', 'call1'],
     allowedSignals: [],
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 5 },
-    difficultyScore: 9.4,
+    difficultyScore: 9.6,
   },
   {
-    id: 'ch9-5',
+    id: 'ch9-9',
     chapterId: 9,
-    orderInChapter: 5,
+    orderInChapter: 9,
     title: {
       en: 'Twin Bounty',
       es: 'Botín Gemelo',
@@ -2187,12 +2338,12 @@ export const CURATED_LEVELS: LevelDef[] = [
     allowedActions: ['forward', 'left', 'right', 'call1'],
     allowedSignals: ['amber'],
     stars: { goldMaxBlocks: 4, silverMaxBlocks: 5 },
-    difficultyScore: 9.6,
+    difficultyScore: 9.7,
   },
   {
-    id: 'ch9-6',
+    id: 'ch9-10',
     chapterId: 9,
-    orderInChapter: 6,
+    orderInChapter: 10,
     title: {
       en: 'Harmony of the Isles',
       es: 'Armonía de las Islas',

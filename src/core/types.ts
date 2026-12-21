@@ -9,7 +9,8 @@ export type TileKind =
   | 'goal'         // Glowing shrine / destination pad
   | 'slide'        // Smooth ice/crystal strip: keeps sliding straight until hitting wall/block or non-slide stop
   | 'bounce'       // Spring pad: vaults unit 2 tiles forward in current facing direction (clearing 1 water/wall tile!)
-  | 'crumble';     // Single-use mossy stone: turns into 'water' after the unit steps OFF it
+  | 'crumble'      // Single-use mossy stone: turns into 'water' after the unit steps OFF it
+  | 'pit';         // Recessed stone socket pit: lethal until filled by pushing a boulder into it!
 
 export interface TileDef {
   kind: TileKind;
@@ -30,6 +31,11 @@ export interface TileDef {
 export interface Point {
   x: number;
   y: number;
+}
+
+export interface MovableBlockState extends Point {
+  /** True once this boulder has dropped into a 'pit' tile, making that pit walkable */
+  sunk?: boolean;
 }
 
 export type ActionKind =
@@ -145,6 +151,7 @@ export interface UnitState {
 export interface DynamicTileState {
   signal?: SignalColor;
   crumbled?: boolean; // True if a 'crumble' tile collapsed into water
+  filled?: boolean;   // True if a 'pit' tile has been filled by a pushed boulder
 }
 
 export type RunStatus =
@@ -166,7 +173,7 @@ export interface SimulationSnapshot {
   status: RunStatus;
   player: UnitState;
   twin?: UnitState;
-  movableBlocks: Point[];
+  movableBlocks: MovableBlockState[];
   bridgeOpen: { 1: boolean; 2: boolean };
   bonusCollected: boolean;
   /** Per-gem collected status when a level has 1 or more bonus crystals */

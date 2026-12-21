@@ -165,6 +165,16 @@ describe('Curated & Daily Levels Verification', () => {
         }
       }
 
+      // 6b. Stone pit tiles: at least one pit must be filled by a pushed boulder
+      if (flatTiles.some((t) => t.kind === 'pit')) {
+        const filled = snaps.some((s) =>
+          s.tileStates.some((row) => row.some((cell) => cell.filled))
+        );
+        if (!filled) {
+          relevanceFailures.push(`${level.id} (${level.title.en}): stone pit is never filled by a boulder`);
+        }
+      }
+
       // 7. Portals: at least one unit must land on / warp through a portal tile
       if (flatTiles.some((t) => t.portalId !== undefined)) {
         const warped = snaps.some(

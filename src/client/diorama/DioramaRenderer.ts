@@ -345,17 +345,34 @@ interface UnitRig {
   reachedGoal: boolean;
 }
 
+interface PitTileVisual {
+  x: number;
+  y: number;
+  socketRing: THREE.Mesh;
+  socketRingMat: THREE.MeshBasicMaterial;
+  filledCap: THREE.Group;
+  filled: boolean;
+  fillAnim: number; // 0 = open pit, 1 = fully settled filled stone
+}
+
 interface BlockVisual {
   group: THREE.Group;
   boulderMesh: THREE.Group;
+  shadowMesh: THREE.Mesh;
+  bandMat: THREE.MeshStandardMaterial;
   fromX: number;
   fromZ: number;
+  fromY: number;
   targetX: number;
   targetZ: number;
+  targetY: number;
   currentX: number;
   currentZ: number;
+  currentY: number;
   rollX: number;
   rollZ: number;
+  sunk: boolean;
+  wasSunk: boolean;
 }
 
 function easeOutCubic(t: number): number {
@@ -455,6 +472,7 @@ export class DioramaRenderer implements IDioramaRenderer {
   private switchTiles: SwitchTileVisual[] = [];
   private bridgeTiles: BridgeTileVisual[] = [];
   private crumbleTiles: CrumbleTileVisual[] = [];
+  private pitTiles: PitTileVisual[] = [];
   private bounceTiles: BounceTileVisual[] = [];
   private portalTiles: PortalTileVisual[] = [];
   private goalCrystals: THREE.Object3D[] = [];
@@ -830,6 +848,8 @@ export class DioramaRenderer implements IDioramaRenderer {
           bridgeVisual = this.buildBridgeTile(tile.bridgeChannel, wx, wz);
         } else if (tile.kind === 'crumble') {
           this.buildCrumbleTile(x, y, wx, wz, paverGeo);
+        } else if (tile.kind === 'pit') {
+          this.buildPitTile(x, y, wx, wz, cliffGeo);
         } else {
           // Solid cliff foundation slab
           const cliffMesh = new THREE.Mesh(cliffGeo, this.cliffMat);
@@ -1134,6 +1154,18 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
+    // 4b. Pit tiles (open socket vs filled walkable boulder-cap)
+    for (const pit of this.pitTiles) {
+      const nextFilled = Boolean(snapshot.tileStates[pit.y]?.[pit.x]?.filled);
+      pit.filled = nextFilled;
+      if (durationMs <= 0) {
+        pit.fillAnim = nextFilled ? 1 : 0;
+        pit.socketRing.visible = !nextFilled;
+        pit.filledCap.visible = nextFilled;
+        pit.filledCap.scale.setScalar(nextFilled ? 1 : 0.001);
+      }
+    }
+
     // 5. Update pressure switches (visibly depress slightly AFTER hero/block lands on tile)
     for (const sw of this.switchTiles) {
       const pressedByPlayer =
@@ -1144,7 +1176,7 @@ export class DioramaRenderer implements IDioramaRenderer {
         snapshot.twin.x === sw.x &&
         snapshot.twin.y === sw.y;
       const pressedByBlock = snapshot.movableBlocks.some(
-        (b) => b.x === sw.x && b.y === sw.y
+        (b) => !b.sunk && b.x === sw.x && b.y === sw.y
       );
       const nextPressed = pressedByPlayer || pressedByTwin || pressedByBlock;
       const changed = nextPressed !== sw.isPressed;
@@ -1176,19 +1208,27 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 7. Movable blocks
+    // 7. Movable blocks (including smooth drop into filled pits)
     for (let i = 0; i < this.blockVisuals.length; i++) {
       const block = this.blockVisuals[i];
       const pt = snapshot.movableBlocks[i];
       if (!pt) continue;
+      const nextSunk = Boolean(pt.sunk);
       block.fromX = block.currentX;
       block.fromZ = block.currentZ;
+      block.fromY = block.currentY;
+      block.wasSunk = block.sunk;
+      block.sunk = nextSunk;
       block.targetX = this.gridToWorldX(pt.x);
       block.targetZ = this.gridToWorldZ(pt.y);
+      block.targetY = nextSunk ? -0.25 : 0.31;
       if (durationMs <= 0) {
         block.currentX = block.targetX;
         block.currentZ = block.targetZ;
-        block.group.position.set(block.currentX, 0.275, block.currentZ);
+        block.currentY = block.targetY;
+        block.group.position.set(block.currentX, block.currentY, block.currentZ);
+        block.shadowMesh.visible = !nextSunk;
+        block.bandMat.emissiveIntensity = nextSunk ? 0.16 : 0.45;
       }
     }
 
@@ -1320,6 +1360,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.switchTiles = [];
     this.bridgeTiles = [];
     this.crumbleTiles = [];
+    this.pitTiles = [];
     this.bounceTiles = [];
     this.portalTiles = [];
     this.goalCrystals = [];
@@ -2752,16 +2793,203 @@ export class DioramaRenderer implements IDioramaRenderer {
     const blockVis: BlockVisual = {
       group,
       boulderMesh,
+      shadowMesh: shadow,
+      bandMat,
       fromX: wx,
       fromZ: wz,
+      fromY: 0.31,
       targetX: wx,
       targetZ: wz,
+      targetY: 0.31,
       currentX: wx,
       currentZ: wz,
+      currentY: 0.31,
       rollX: 0,
       rollZ: 0,
+      sunk: false,
+      wasSunk: false,
     };
     this.blockVisuals.push(blockVis);
+  }
+
+  private buildPitTile(
+    x: number,
+    y: number,
+    wx: number,
+    wz: number,
+    cliffGeo: THREE.BufferGeometry
+  ): void {
+    // Solid island foundation beneath the carved socket pit (distinct from open ocean water)
+    const cliffMesh = new THREE.Mesh(cliffGeo, this.cliffMat);
+    cliffMesh.position.set(wx, -0.415, wz);
+    cliffMesh.receiveShadow = true;
+    cliffMesh.castShadow = true;
+    this.worldGroup.add(cliffMesh);
+
+    const group = new THREE.Group();
+    group.position.set(wx, 0, wz);
+
+    // Warm carved sandstone 4-sided frame flush with surrounding pavers (top at y = 0.0)
+    // Leaves a crisp 0.62 x 0.62 recessed socket mouth in the center
+    const frameH = 0.24;
+    const frameY = -0.12;
+    const sideLen = 0.94;
+    const barThick = 0.16;
+    const innerSpan = sideLen - barThick * 2; // 0.62
+    const offset = sideLen / 2 - barThick / 2; // 0.39
+
+    const nsBarGeo = this.trackGeo(new RoundedBoxGeometry(sideLen, frameH, barThick, 2, 0.028));
+    const ewBarGeo = this.trackGeo(new RoundedBoxGeometry(barThick, frameH, innerSpan + 0.02, 2, 0.028));
+
+    const northBar = new THREE.Mesh(nsBarGeo, this.paverMat);
+    northBar.position.set(0, frameY, -offset);
+    northBar.receiveShadow = true;
+    northBar.castShadow = true;
+    group.add(northBar);
+
+    const southBar = new THREE.Mesh(nsBarGeo, this.paverMat);
+    southBar.position.set(0, frameY, offset);
+    southBar.receiveShadow = true;
+    southBar.castShadow = true;
+    group.add(southBar);
+
+    const westBar = new THREE.Mesh(ewBarGeo, this.paverMat);
+    westBar.position.set(-offset, frameY, 0);
+    westBar.receiveShadow = true;
+    westBar.castShadow = true;
+    group.add(westBar);
+
+    const eastBar = new THREE.Mesh(ewBarGeo, this.paverMat);
+    eastBar.position.set(offset, frameY, 0);
+    eastBar.receiveShadow = true;
+    eastBar.castShadow = true;
+    group.add(eastBar);
+
+    // Subtle recessed carved stone bevel lip lining the socket opening
+    const lipMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x8d8270,
+        roughness: 0.88,
+        metalness: 0.04,
+      })
+    );
+    const lipGeo = this.trackGeo(new THREE.RingGeometry(0.285, 0.34, 8));
+    lipGeo.rotateX(-Math.PI / 2);
+    lipGeo.rotateY(Math.PI / 8);
+    const lipMesh = new THREE.Mesh(lipGeo, lipMat);
+    lipMesh.position.y = -0.004;
+    lipMesh.receiveShadow = true;
+    group.add(lipMesh);
+
+    // Deep dark masonry interior shaft walls + shadowed pit bottom
+    const wallInnerMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x263140,
+        roughness: 0.94,
+        metalness: 0.04,
+      })
+    );
+    const bottomMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x101722,
+        roughness: 0.98,
+        metalness: 0.02,
+      })
+    );
+    const shaftFloorGeo = this.trackGeo(new THREE.PlaneGeometry(innerSpan + 0.04, innerSpan + 0.04));
+    shaftFloorGeo.rotateX(-Math.PI / 2);
+    const shaftFloor = new THREE.Mesh(shaftFloorGeo, bottomMat);
+    shaftFloor.position.y = -0.235;
+    shaftFloor.receiveShadow = true;
+    group.add(shaftFloor);
+
+    // Carved inner stone rim lining inside the shaft
+    const innerRingGeo = this.trackGeo(new THREE.CylinderGeometry(0.30, 0.27, 0.22, 8, 1, true));
+    const innerRingMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x384354,
+        roughness: 0.9,
+        side: THREE.BackSide,
+      })
+    );
+    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRing.position.y = -0.12;
+    innerRing.rotation.y = Math.PI / 8;
+    group.add(innerRing);
+
+    // Subtle corner shadow wedges inside the square-to-octagon transition
+    const wedgeGeo = this.trackGeo(new THREE.BoxGeometry(0.11, 0.22, 0.11));
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const wedge = new THREE.Mesh(wedgeGeo, wallInnerMat);
+        wedge.position.set(sx * 0.265, -0.125, sz * 0.265);
+        wedge.rotation.y = Math.PI / 4;
+        group.add(wedge);
+      }
+    }
+
+    // Soft glowing cyan boulder-cradle target ring at the bottom of the pit (matches boulder's cyan belt!)
+    const socketRingGeo = this.trackGeo(new THREE.RingGeometry(0.155, 0.21, 24));
+    socketRingGeo.rotateX(-Math.PI / 2);
+    const socketRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x4cc9f0,
+        transparent: true,
+        opacity: 0.58,
+        depthWrite: false,
+      })
+    );
+    const socketRing = new THREE.Mesh(socketRingGeo, socketRingMat);
+    socketRing.position.y = -0.228;
+    group.add(socketRing);
+
+    // Flush walkable stepping-cap revealed smoothly when a boulder fills the pit
+    const filledCap = new THREE.Group();
+    filledCap.visible = false;
+
+    const capStoneGeo = this.trackGeo(new THREE.CylinderGeometry(0.285, 0.305, 0.075, 8));
+    const capStoneMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x9aa4b4,
+        roughness: 0.82,
+        metalness: 0.05,
+        flatShading: true,
+      })
+    );
+    const capStone = new THREE.Mesh(capStoneGeo, capStoneMat);
+    capStone.position.y = -0.025;
+    capStone.rotation.y = Math.PI / 8;
+    capStone.receiveShadow = true;
+    filledCap.add(capStone);
+
+    // Subtle seated cyan rune seam ring around the filled stepping-stone
+    const filledSeamGeo = this.trackGeo(new THREE.RingGeometry(0.275, 0.308, 8));
+    filledSeamGeo.rotateX(-Math.PI / 2);
+    filledSeamGeo.rotateY(Math.PI / 8);
+    const filledSeamMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x56cfe1,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      })
+    );
+    const filledSeam = new THREE.Mesh(filledSeamGeo, filledSeamMat);
+    filledSeam.position.y = 0.008;
+    filledCap.add(filledSeam);
+
+    group.add(filledCap);
+    this.worldGroup.add(group);
+
+    this.pitTiles.push({
+      x,
+      y,
+      socketRing,
+      socketRingMat,
+      filledCap,
+      filled: false,
+      fillAnim: 0,
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -5129,13 +5357,49 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 10. Movable round boulders roll smoothly in the direction pushed
+    // 9b. Pit socket subtle pulse & filled stepping-stone settle
+    for (const pit of this.pitTiles) {
+      if (!pit.filled) {
+        pit.fillAnim = Math.max(0, pit.fillAnim - dt * 5);
+        pit.socketRing.visible = true;
+        pit.socketRingMat.opacity = 0.42 + Math.sin(this.clockTime * 3.0 + pit.x * 1.1 + pit.y) * 0.16;
+        pit.filledCap.visible = pit.fillAnim > 0.02;
+        if (pit.filledCap.visible) {
+          pit.filledCap.scale.setScalar(Math.max(0.01, pit.fillAnim));
+        }
+      } else {
+        // Wait until boulder has finished rolling over the pit before settling the flush cap
+        const targetFill = t >= 0.55 ? Math.min(1, (t - 0.55) / 0.45) : pit.fillAnim;
+        pit.fillAnim = Math.min(1, Math.max(pit.fillAnim, targetFill));
+        pit.socketRing.visible = pit.fillAnim < 0.35;
+        pit.filledCap.visible = pit.fillAnim > 0.02;
+        const capEase = easeOutCubic(pit.fillAnim);
+        pit.filledCap.scale.set(0.88 + capEase * 0.12, capEase, 0.88 + capEase * 0.12);
+      }
+    }
+
+    // 10. Movable round boulders roll smoothly in the direction pushed (and drop snugly into pits!)
     const blockEase = easeInOutQuad(t);
     for (const block of this.blockVisuals) {
       const prevX = block.currentX;
       const prevZ = block.currentZ;
-      block.currentX = block.fromX + (block.targetX - block.fromX) * blockEase;
-      block.currentZ = block.fromZ + (block.targetZ - block.fromZ) * blockEase;
+      if (block.sunk && !block.wasSunk) {
+        // Phase 1 (0..0.58): roll onto pit center; Phase 2 (0.58..1.0): drop snugly into socket
+        const rollT = easeInOutQuad(Math.min(1, t / 0.58));
+        const dropRaw = Math.max(0, (t - 0.55) / 0.45);
+        const dropEase = easeOutCubic(dropRaw);
+        block.currentX = block.fromX + (block.targetX - block.fromX) * rollT;
+        block.currentZ = block.fromZ + (block.targetZ - block.fromZ) * rollT;
+        block.currentY = block.fromY + (block.targetY - block.fromY) * dropEase;
+        block.shadowMesh.visible = dropRaw < 0.25;
+        block.bandMat.emissiveIntensity = 0.45 * (1 - dropEase) + 0.16 * dropEase;
+      } else {
+        block.currentX = block.fromX + (block.targetX - block.fromX) * blockEase;
+        block.currentZ = block.fromZ + (block.targetZ - block.fromZ) * blockEase;
+        block.currentY = block.fromY + (block.targetY - block.fromY) * blockEase;
+        block.shadowMesh.visible = !block.sunk;
+        block.bandMat.emissiveIntensity = block.sunk ? 0.16 : 0.45;
+      }
       const dx = block.currentX - prevX;
       const dz = block.currentZ - prevZ;
       if (Math.abs(dx) > 1e-5 || Math.abs(dz) > 1e-5) {
@@ -5144,7 +5408,7 @@ export class DioramaRenderer implements IDioramaRenderer {
         block.rollX += dz / 0.32;
         block.boulderMesh.rotation.set(block.rollX, 0, block.rollZ);
       }
-      block.group.position.set(block.currentX, 0.31, block.currentZ);
+      block.group.position.set(block.currentX, block.currentY, block.currentZ);
     }
 
     // 11. Fox-Bot Explorers

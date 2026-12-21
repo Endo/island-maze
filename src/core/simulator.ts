@@ -5,6 +5,7 @@ import {
   getLevelBonusItems,
   Instruction,
   LevelDef,
+  MovableBlockState,
   Point,
   ProgramSlots,
   QueuedPreviewItem,
@@ -65,6 +66,7 @@ function isTileHazard(
 ): boolean {
   const tile = level.grid[y][x];
   if (tile.kind === 'water') return true;
+  if (tile.kind === 'pit' && !tileStates[y][x].filled) return true;
   if (tileStates[y][x].crumbled) return true;
   if (tile.bridgeChannel && !bridgeOpen[tile.bridgeChannel]) return true;
   return false;
@@ -99,7 +101,7 @@ interface MutableWorldState {
   status: RunStatus;
   player: UnitState;
   twin?: UnitState;
-  movableBlocks: Point[];
+  movableBlocks: MovableBlockState[];
   bridgeOpen: { 1: boolean; 2: boolean };
   bonusCollected: boolean;
   bonusCollectedMask: boolean[];
@@ -113,7 +115,7 @@ function cloneWorldState(state: MutableWorldState): MutableWorldState {
     status: state.status,
     player: cloneUnit(state.player),
     twin: state.twin ? cloneUnit(state.twin) : undefined,
-    movableBlocks: state.movableBlocks.map((b) => ({ x: b.x, y: b.y })),
+    movableBlocks: state.movableBlocks.map((b) => ({ x: b.x, y: b.y, ...(b.sunk ? { sunk: true } : {}) })),
     bridgeOpen: { 1: state.bridgeOpen[1], 2: state.bridgeOpen[2] },
     bonusCollected: state.bonusCollected,
     bonusCollectedMask: [...state.bonusCollectedMask],
@@ -121,6 +123,7 @@ function cloneWorldState(state: MutableWorldState): MutableWorldState {
       row.map((cell) => ({
         ...(cell.signal !== undefined ? { signal: cell.signal } : {}),
         ...(cell.crumbled ? { crumbled: true } : {}),
+        ...(cell.filled ? { filled: true } : {}),
       }))
     ),
     callStack: state.callStack.map((f) => ({
@@ -142,7 +145,7 @@ function toSnapshot(
     status: state.status,
     player: cloneUnit(state.player),
     ...(state.twin ? { twin: cloneUnit(state.twin) } : {}),
-    movableBlocks: state.movableBlocks.map((b) => ({ x: b.x, y: b.y })),
+    movableBlocks: state.movableBlocks.map((b) => ({ x: b.x, y: b.y, ...(b.sunk ? { sunk: true } : {}) })),
     bridgeOpen: { 1: state.bridgeOpen[1], 2: state.bridgeOpen[2] },
     bonusCollected: state.bonusCollected,
     bonusCollectedMask: [...state.bonusCollectedMask],
@@ -150,6 +153,7 @@ function toSnapshot(
       row.map((cell) => ({
         ...(cell.signal !== undefined ? { signal: cell.signal } : {}),
         crumbled: Boolean(cell.crumbled),
+        filled: Boolean(cell.filled),
       }))
     ),
     callStack: state.callStack.map((f) => ({ track: f.track, pc: f.pc })),
@@ -180,6 +184,7 @@ function initMutableState(level: LevelDef): MutableWorldState {
     row.map((tile) => ({
       ...(tile.signal !== undefined ? { signal: tile.signal } : {}),
       crumbled: false,
+      filled: false,
     }))
   );
 
@@ -262,8 +267,12 @@ function advanceToNextPhysicalAction(
     reachedSlots?.add(`${top.track}:${top.pc}`);
 
     if (instr.condition !== undefined) {
-      const currentSignal = tileStates[player.y][player.x].signal;
-      if (instr.condition !== currentSignal) {
+      const playerSignal = player.alive ? tileStates[player.y][player.x].signal : undefined;
+      const twinSignal =
+        state.twin && state.twin.alive
+          ? tileStates[state.twin.y][state.twin.x].signal
+          : undefined;
+      if (instr.condition !== playerSignal && instr.condition !== twinSignal) {
         top.pc++;
         microTransitions++;
         continue;
@@ -328,9 +337,9 @@ function hasOtherUnitAt(unit: UnitState, other: UnitState | undefined, x: number
   return other.x === x && other.y === y;
 }
 
-function findBlockIndexAt(blocks: Point[], x: number, y: number): number {
+function findBlockIndexAt(blocks: MovableBlockState[], x: number, y: number): number {
   for (let i = 0; i < blocks.length; i++) {
-    if (blocks[i].x === x && blocks[i].y === y) return i;
+    if (!blocks[i].sunk && blocks[i].x === x && blocks[i].y === y) return i;
   }
   return -1;
 }
@@ -342,11 +351,14 @@ function isBlockedForPush(
   by: number
 ): boolean {
   if (!inBounds(level, bx, by)) return true;
-  if (level.grid[by][bx].kind === 'wall') return true;
-  if (isTileHazard(level, state.tileStates, state.bridgeOpen, bx, by)) return true;
+  const targetTile = level.grid[by][bx];
+  if (targetTile.kind === 'wall') return true;
   if (findBlockIndexAt(state.movableBlocks, bx, by) !== -1) return true;
   if (state.player.alive && state.player.x === bx && state.player.y === by) return true;
   if (state.twin && state.twin.alive && state.twin.x === bx && state.twin.y === by) return true;
+  // Unfilled pits accept a pushed boulder to fill them and become walkable!
+  if (targetTile.kind === 'pit' && !state.tileStates[by][bx].filled) return false;
+  if (isTileHazard(level, state.tileStates, state.bridgeOpen, bx, by)) return true;
   return false;
 }
 
@@ -403,7 +415,10 @@ function executeUnitForward(
     state.movableBlocks[blockIdx].x = bx;
     state.movableBlocks[blockIdx].y = by;
     const pushedTile = level.grid[by][bx];
-    if (pushedTile.switchChannel) {
+    if (pushedTile.kind === 'pit' && !state.tileStates[by][bx].filled) {
+      state.tileStates[by][bx].filled = true;
+      state.movableBlocks[blockIdx].sunk = true;
+    } else if (pushedTile.switchChannel) {
       state.bridgeOpen[pushedTile.switchChannel] = !state.bridgeOpen[pushedTile.switchChannel];
     }
   }
@@ -575,7 +590,7 @@ function executePhysicalStep(
 function computeStateHash(state: MutableWorldState): string {
   const p = state.player;
   const t = state.twin;
-  const blocks = state.movableBlocks.map((b) => `${b.x},${b.y}`).join(';');
+  const blocks = state.movableBlocks.map((b) => `${b.x},${b.y}${b.sunk ? 's' : ''}`).join(';');
   const bridges = `${state.bridgeOpen[1] ? 1 : 0}${state.bridgeOpen[2] ? 1 : 0}`;
   let tiles = '';
   for (let y = 0; y < state.tileStates.length; y++) {
@@ -583,7 +598,7 @@ function computeStateHash(state: MutableWorldState): string {
     for (let x = 0; x < row.length; x++) {
       const cell = row[x];
       const sig = cell.signal === 'amber' ? 'a' : cell.signal === 'coral' ? 'c' : cell.signal === 'sky' ? 's' : '.';
-      tiles += cell.crumbled ? sig.toUpperCase() : sig;
+      tiles += cell.crumbled ? sig.toUpperCase() : cell.filled ? `${sig}f` : sig;
     }
   }
   const top = state.callStack.length > 0 ? state.callStack[state.callStack.length - 1] : null;
