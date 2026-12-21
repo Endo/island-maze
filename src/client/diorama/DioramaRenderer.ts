@@ -450,6 +450,8 @@ export class DioramaRenderer implements IDioramaRenderer {
   private goalCrystals: THREE.Object3D[] = [];
   private goalPositions: Point[] = [];
   private bonusGroup: THREE.Group | null = null;
+  private bonusBridgeChannel: 1 | 2 | null = null;
+  private bonusDelayRemaining = 0;
   private bonusScale = 1;
   private bonusTargetScale = 1;
 
@@ -878,7 +880,8 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     // Optional bonus gem
     if (level.bonusItem) {
-      this.buildBonusGem(level.bonusItem);
+      const bonusTile = level.grid[level.bonusItem.y]?.[level.bonusItem.x];
+      this.buildBonusGem(level.bonusItem, bonusTile?.bridgeChannel ?? null);
     }
 
     // Pushable stone blocks
@@ -1055,14 +1058,26 @@ export class DioramaRenderer implements IDioramaRenderer {
       }
     }
 
-    // 4. Update bonus item
+    // 4. Update bonus item (hide while its drawbridge is submerged; emerge together with the bridge!)
     if (this.bonusGroup) {
-      this.bonusTargetScale = snapshot.bonusCollected ? 0 : 1;
+      const bridgeHidden =
+        this.bonusBridgeChannel !== null && !snapshot.bridgeOpen[this.bonusBridgeChannel];
+      const nextTarget = snapshot.bonusCollected || bridgeHidden ? 0 : 1;
+      const emergingWithBridge =
+        this.bonusBridgeChannel !== null &&
+        this.bonusTargetScale === 0 &&
+        nextTarget === 1 &&
+        !snapshot.bonusCollected;
+      this.bonusTargetScale = nextTarget;
       if (durationMs <= 0) {
+        this.bonusDelayRemaining = 0;
         this.bonusScale = this.bonusTargetScale;
         this.bonusGroup.scale.setScalar(this.bonusScale);
         this.bonusGroup.visible = this.bonusScale > 0.01;
+      } else if (emergingWithBridge) {
+        this.bonusDelayRemaining = Math.min(0.28, (durationMs / 1000) * 0.72);
       } else if (this.bonusTargetScale > 0) {
+        this.bonusDelayRemaining = 0;
         this.bonusGroup.visible = true;
       }
     }
@@ -1246,6 +1261,8 @@ export class DioramaRenderer implements IDioramaRenderer {
     this.goalCrystals = [];
     this.goalPositions = [];
     this.bonusGroup = null;
+    this.bonusBridgeChannel = null;
+    this.bonusDelayRemaining = 0;
     this.playerRig = null;
     this.twinRig = null;
     this.blockVisuals = [];
@@ -2540,7 +2557,7 @@ export class DioramaRenderer implements IDioramaRenderer {
     });
   }
 
-  private buildBonusGem(pt: Point): void {
+  private buildBonusGem(pt: Point, bridgeChannel: 1 | 2 | null = null): void {
     const group = new THREE.Group();
     group.position.set(this.gridToWorldX(pt.x), 0.38, this.gridToWorldZ(pt.y));
 
@@ -2561,6 +2578,8 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     this.worldGroup.add(group);
     this.bonusGroup = group;
+    this.bonusBridgeChannel = bridgeChannel;
+    this.bonusDelayRemaining = 0;
     this.bonusScale = 1;
     this.bonusTargetScale = 1;
   }
@@ -4701,10 +4720,14 @@ export class DioramaRenderer implements IDioramaRenderer {
       p.vortexDisc.rotation.y = t * 1.35;
     }
 
-    // 5. Bonus gem hover, spin & collect/rewind pop
+    // 5. Bonus gem hover, spin & collect/rewind/bridge-emerge pop
     if (this.bonusGroup) {
-      const popLerp = 1 - Math.exp(-dt * 14);
-      this.bonusScale += (this.bonusTargetScale - this.bonusScale) * popLerp;
+      if (this.bonusDelayRemaining > 0) {
+        this.bonusDelayRemaining = Math.max(0, this.bonusDelayRemaining - dt);
+      } else {
+        const popLerp = 1 - Math.exp(-dt * 14);
+        this.bonusScale += (this.bonusTargetScale - this.bonusScale) * popLerp;
+      }
       this.bonusGroup.scale.setScalar(Math.max(0, this.bonusScale));
       this.bonusGroup.visible = this.bonusScale > 0.02;
       this.bonusGroup.position.y = 0.42 + Math.sin(this.clockTime * 3.1) * 0.07;
