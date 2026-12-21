@@ -444,16 +444,16 @@ export function buildAnimalCharacterRig(
     buckleIn.position.set(0, beltY, -beltRadiusBot - 0.004);
     bodyGroup.add(buckleIn);
 
-    // Diagonal crossbody satchel strap across chest & back
+    // Diagonal crossbody satchel strap across chest & back (scaled to torso radius so it never clips the vest)
     const strapCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.115, beltY + 0.165, -0.075),
-      new THREE.Vector3(-0.02, beltY + 0.095, -beltRadiusTop - 0.014),
-      new THREE.Vector3(0.145, beltY + 0.005, -0.08),
-      new THREE.Vector3(0.175, beltY - 0.01, 0.05),
-      new THREE.Vector3(0.02, beltY + 0.09, beltRadiusTop + 0.012),
-      new THREE.Vector3(-0.115, beltY + 0.165, 0.065),
+      new THREE.Vector3(-beltRadiusTop * 0.66, beltY + 0.178, -beltRadiusTop * 0.48),
+      new THREE.Vector3(-0.02, beltY + 0.098, -beltRadiusTop - 0.018),
+      new THREE.Vector3(beltRadiusTop * 0.96, beltY + 0.015, -beltRadiusTop * 0.56),
+      new THREE.Vector3(beltRadiusBot + 0.016, beltY - 0.004, 0.04),
+      new THREE.Vector3(0.02, beltY + 0.095, beltRadiusTop + 0.016),
+      new THREE.Vector3(-beltRadiusTop * 0.66, beltY + 0.178, beltRadiusTop * 0.42),
     ], true);
-    const strapGeo = trackGeo(new THREE.TubeGeometry(strapCurve, 24, 0.016, 6, true));
+    const strapGeo = trackGeo(new THREE.TubeGeometry(strapCurve, 28, 0.015, 7, true));
     const strap = new THREE.Mesh(strapGeo, leatherMat);
     strap.castShadow = true;
     bodyGroup.add(strap);
@@ -461,7 +461,7 @@ export function buildAnimalCharacterRig(
     // Small diagonal brass strap buckle on chest
     const chestBuckleGeo = trackGeo(new RoundedBoxGeometry(0.042, 0.036, 0.016, 1, 0.005));
     const chestBuckle = new THREE.Mesh(chestBuckleGeo, goldMat);
-    chestBuckle.position.set(-0.015, beltY + 0.092, -beltRadiusTop - 0.018);
+    chestBuckle.position.set(-0.015, beltY + 0.096, -beltRadiusTop - 0.021);
     chestBuckle.rotation.z = -0.62;
     bodyGroup.add(chestBuckle);
 
@@ -1162,55 +1162,176 @@ export function buildAnimalCharacterRig(
       headGroup.add(ct);
     }
 
-    // Bold Tabby Forehead "M" Pattern, Top-Crown Stripes & Cheek Stripes (proud of head surface!)
-    const mMidGeo = trackGeo(new THREE.CapsuleGeometry(0.013, 0.068, 5, 10));
-    const mMid = new THREE.Mesh(mMidGeo, furStripeMat);
-    mMid.position.set(0, 0.285, -0.174);
-    mMid.rotation.x = 0.62;
-    headGroup.add(mMid);
+    // Smooth Painted-On Tabby Forehead "M", Crown & Cheek Markings (conforms to head curvature with subtle bevel)
+    const buildCatFurStripe = (
+      pts: readonly [number, number][],
+      maxHalfWidth: number,
+      peakLift = 0.0036,
+    ): THREE.BufferGeometry => {
+      const cx = 0;
+      const cy = 0.178;
+      const cz = 0.005;
+      const rx = 0.205 * 1.16;
+      const ry = 0.205 * 0.96;
+      const rz = 0.205 * 0.98;
 
-    const mLegGeo = trackGeo(new THREE.CapsuleGeometry(0.012, 0.064, 5, 10));
-    const mArchGeo = trackGeo(new THREE.CapsuleGeometry(0.01, 0.042, 4, 8));
-    for (const side of [-1, 1] as const) {
-      // Outer legs of the "M"
-      const outerLeg = new THREE.Mesh(mLegGeo, furStripeMat);
-      outerLeg.position.set(side * 0.056, 0.278, -0.168);
-      outerLeg.rotation.x = 0.56;
-      outerLeg.rotation.z = side * 0.24;
-      headGroup.add(outerLeg);
+      const curvePts = pts.map(([theta, phi]) => new THREE.Vector2(theta, phi));
+      const curve = new THREE.SplineCurve(curvePts);
+      const segS = 14;
+      const segT = 4;
 
-      // Diagonal inner V-bars connecting center bar to outer legs to form crisp "M"
-      const innerV = new THREE.Mesh(mArchGeo, furStripeMat);
-      innerV.position.set(side * 0.028, 0.292, -0.166);
-      innerV.rotation.x = 0.68;
-      innerV.rotation.z = -side * 0.52;
-      headGroup.add(innerV);
-    }
+      const evalEllipsoid = (theta: number, phi: number) => {
+        const cosPhi = Math.cos(phi);
+        const sinPhi = Math.sin(phi);
+        const bx = rx * cosPhi * Math.sin(theta);
+        const by = ry * sinPhi;
+        const bz = rz * cosPhi * Math.cos(theta);
+        const n = new THREE.Vector3(bx / (rx * rx), by / (ry * ry), bz / (rz * rz)).normalize();
+        return { p: new THREE.Vector3(bx, by, bz), n };
+      };
 
-    // 3 Top-Crown Tabby Stripes sweeping over the top of the head (visible from 3/4 and top views!)
-    const crownStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.014, 0.095, 5, 10));
-    for (const [cx, cy, cz, rz] of [
-      [0, 0.365, -0.025, 0],
-      [-0.062, 0.354, -0.02, 0.28],
-      [0.062, 0.354, -0.02, -0.28],
-    ] as const) {
-      const cr = new THREE.Mesh(crownStripeGeo, furStripeMat);
-      cr.position.set(cx, cy, cz);
-      cr.rotation.x = Math.PI / 2 - 0.12;
-      cr.rotation.z = rz;
-      headGroup.add(cr);
-    }
+      const projectToEllipsoid = (v: THREE.Vector3) => {
+        const k = Math.hypot(v.x / rx, v.y / ry, v.z / rz) || 1;
+        const p = v.clone().divideScalar(k);
+        const n = new THREE.Vector3(p.x / (rx * rx), p.y / (ry * ry), p.z / (rz * rz)).normalize();
+        return { p, n };
+      };
 
-    // Bold Side Cheek Stripes (3 per cheek, sitting cleanly outside the cheek surface)
-    const cheekStripeGeo = trackGeo(new THREE.CapsuleGeometry(0.011, 0.058, 5, 8));
-    for (const side of [-1, 1] as const) {
-      for (let k = 0; k < 2; k++) {
-        const cst = new THREE.Mesh(cheekStripeGeo, furStripeMat);
-        cst.position.set(side * 0.214, 0.168 - k * 0.032, -0.088);
-        cst.rotation.z = Math.PI / 2 - side * 0.14;
-        cst.rotation.y = -side * 0.55;
-        headGroup.add(cst);
+      const positions: number[] = [];
+      const indices: number[] = [];
+
+      for (let is = 0; is <= segS; is++) {
+        const s = is / segS;
+        const uv = curve.getPoint(s);
+        const uvPrev = curve.getPoint(Math.max(0, s - 0.02));
+        const uvNext = curve.getPoint(Math.min(1, s + 0.02));
+
+        const { p: pMid, n: nMid } = evalEllipsoid(uv.x, uv.y);
+        const { p: pPrev } = evalEllipsoid(uvPrev.x, uvPrev.y);
+        const { p: pNext } = evalEllipsoid(uvNext.x, uvNext.y);
+
+        const tangent = pNext.sub(pPrev).normalize();
+        const binormal = new THREE.Vector3().crossVectors(nMid, tangent).normalize();
+
+        // Smooth tapered brush stroke ends
+        const endTaper = Math.sin(s * Math.PI);
+        const widthFactor = 0.28 + 0.72 * Math.pow(endTaper, 0.55);
+        const halfW = maxHalfWidth * widthFactor;
+
+        for (let it = 0; it <= segT; it++) {
+          const t = (it / segT) * 2 - 1; // -1..1
+          const rawPos = pMid.clone().addScaledVector(binormal, t * halfW);
+          const { p: surfP, n: surfN } = projectToEllipsoid(rawPos);
+          // Subtle plush bevel: hugs fur tightly at edges, gentle 3.6mm peak in center
+          const edgeSoft = Math.max(0, 1 - t * t);
+          const lift = 0.0009 + peakLift * edgeSoft * (0.45 + 0.55 * endTaper);
+          positions.push(
+            cx + surfP.x + surfN.x * lift,
+            cy + surfP.y + surfN.y * lift,
+            cz + surfP.z + surfN.z * lift,
+          );
+        }
       }
+
+      const stride = segT + 1;
+      for (let is = 0; is < segS; is++) {
+        for (let it = 0; it < segT; it++) {
+          const a = is * stride + it;
+          const b = a + 1;
+          const c = (is + 1) * stride + it;
+          const d = c + 1;
+          indices.push(a, c, d, a, d, b);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const addCatStripe = (
+      pts: readonly [number, number][],
+      halfWidth: number,
+      peakLift = 0.0034,
+    ) => {
+      const m = new THREE.Mesh(trackGeo(buildCatFurStripe(pts, halfWidth, peakLift)), furStripeMat);
+      m.castShadow = false;
+      headGroup.add(m);
+    };
+
+    // Crisp, sleek painted forehead "M" (4 gently tapered brush strokes hugging the brow)
+    addCatStripe(
+      [
+        [Math.PI + 0.30, 0.36],
+        [Math.PI + 0.25, 0.56],
+        [Math.PI + 0.21, 0.76],
+      ],
+      0.0115,
+    );
+    addCatStripe(
+      [
+        [Math.PI + 0.21, 0.76],
+        [Math.PI + 0.10, 0.61],
+        [Math.PI, 0.45],
+      ],
+      0.0105,
+    );
+    addCatStripe(
+      [
+        [Math.PI, 0.45],
+        [Math.PI - 0.10, 0.61],
+        [Math.PI - 0.21, 0.76],
+      ],
+      0.0105,
+    );
+    addCatStripe(
+      [
+        [Math.PI - 0.21, 0.76],
+        [Math.PI - 0.25, 0.56],
+        [Math.PI - 0.30, 0.36],
+      ],
+      0.0115,
+    );
+
+    // 3 Top-Crown Tabby Stripes sweeping smoothly over the top of the head
+    addCatStripe(
+      [
+        [Math.PI, 0.94],
+        [Math.PI, 1.18],
+        [Math.PI, 1.40],
+      ],
+      0.014,
+    );
+    for (const side of [-1, 1] as const) {
+      addCatStripe(
+        [
+          [Math.PI + side * 0.42, 0.92],
+          [Math.PI + side * 0.38, 1.14],
+          [Math.PI + side * 0.32, 1.34],
+        ],
+        0.012,
+      );
+      // 2 sleek side cheek tabby markings per cheek
+      addCatStripe(
+        [
+          [Math.PI + side * 1.05, -0.02],
+          [Math.PI + side * 1.24, -0.05],
+          [Math.PI + side * 1.42, -0.08],
+        ],
+        0.0095,
+        0.0028,
+      );
+      addCatStripe(
+        [
+          [Math.PI + side * 1.06, -0.18],
+          [Math.PI + side * 1.25, -0.21],
+          [Math.PI + side * 1.42, -0.24],
+        ],
+        0.009,
+        0.0028,
+      );
     }
 
     // Plump Cream Muzzle Pads + Pink Triangle Nose + Happy Cat Grin + Fine Light Whiskers
