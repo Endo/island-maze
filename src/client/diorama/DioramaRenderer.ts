@@ -2819,9 +2819,9 @@ export class DioramaRenderer implements IDioramaRenderer {
     wz: number,
     cliffGeo: THREE.BufferGeometry
   ): void {
-    // Solid island foundation beneath the carved socket pit (distinct from open ocean water)
+    // Solid island foundation beneath the carved socket pit (sunk slightly so the dark shaft interior shows cleanly)
     const cliffMesh = new THREE.Mesh(cliffGeo, this.cliffMat);
-    cliffMesh.position.set(wx, -0.415, wz);
+    cliffMesh.position.set(wx, -0.54, wz);
     cliffMesh.receiveShadow = true;
     cliffMesh.castShadow = true;
     this.worldGroup.add(cliffMesh);

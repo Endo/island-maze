@@ -74,4 +74,5 @@ These rules are **mandatory** whenever adding, modifying, or wiring 3D models, b
 - Always commit and push verified changes to `origin/main` immediately once verification passes so the live deployment stays up to date.
 - Always run `npx vitest run` whenever levels, core simulation, solver, or star scoring change (all curated levels must pass solvability, mechanic relevance, and 3★ optimal path checks).
 - Never delete curated levels when inserting new ramp-up levels; shift later levels forward instead.
+- **No Repeated Solution Templates:** Never repeat the same canonical program structure (e.g., `PATH: [1], r1: [F, R@amber, L@coral, 1]`) across consecutive or multiple levels in a chapter — vary program architecture (setup-then-loop, conditional Totem 2 subroutines, non-recursive `PATH: [1, R, 1]`, nested `r1 -> r2`, post-recursion unwind, etc.).
 - Keep all player-facing EN/ES UI and tutorials warm, playful, and **100% free of coding/STEM jargon**.
