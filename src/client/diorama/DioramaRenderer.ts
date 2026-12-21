@@ -3312,6 +3312,10 @@ export class DioramaRenderer implements IDioramaRenderer {
     const placed: CandidateCell[] = [];
     let landmarkPlaced = false;
     let crabsPlaced = 0;
+    let starCrystalsPlaced = 0;
+    let starPillarsPlaced = 0;
+    let starObelisksPlaced = 0;
+    let starLanternsPlaced = 0;
 
     const palette = BIOME_PALETTES[level.biome];
 
@@ -3519,15 +3523,16 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
       } else if (level.biome === 'starlight') {
-        // Starlight Sanctuary (Chapter 8 — Twin Totems): Polished Kenney & KayKit ancient stone ruins,
-        // carved obelisks, standing stone rings, shrines, glowing lanterns & luminous starlight crystals!
+        // Starlight Sanctuary (Chapter 8 — Twin Totems): Strict 1-hero-prop-per-shelf & Anti-Monotony caps!
+        // Blends grassy terraces, sculpted twilight boulders, pines, max 1 focal shrine/tower,
+        // max 2 pillars, max 2 obelisks, max 2 lanterns, and only 2-3 rare crystal outcrops per level.
         const starPalette = [
           { color: 0x56cfe1, emissive: 0x0ea5e9 }, // Starlight Cyan
           { color: 0x818cf8, emissive: 0x4f46e5 }, // Twilight Indigo
           { color: 0xfde047, emissive: 0xca8a04 }, // Astral Gold
         ];
         const addStarCrystal = (cx: number, cy: number, cz: number, sc: number) => {
-          const pick = starPalette[Math.floor(rng() * starPalette.length)];
+          const pick = starPalette[starCrystalsPlaced % starPalette.length];
           const cMat = this.trackMat(
             new THREE.MeshStandardMaterial({
               color: pick.color,
@@ -3537,50 +3542,78 @@ export class DioramaRenderer implements IDioramaRenderer {
               metalness: 0.25,
             })
           );
-          for (let k = 0; k < 2; k++) {
+          const count = 1 + (starCrystalsPlaced % 3); // varied 1, 2, or 3 shards so no two look identical
+          for (let k = 0; k < count; k++) {
             const spire = new THREE.Mesh(crystalShardGeo, cMat);
-            const hs = (k === 0 ? 1.7 : 1.1) * sc;
-            const ws = (k === 0 ? 0.78 : 0.56) * sc;
+            const hs = (k === 0 ? 1.75 : k === 1 ? 1.15 : 0.85) * sc;
+            const ws = (k === 0 ? 0.78 : k === 1 ? 0.56 : 0.44) * sc;
             spire.scale.set(ws, hs, ws);
-            spire.position.set(cx + k * 0.1, cy + hs * 0.07, cz - k * 0.08);
-            spire.rotation.set(k === 0 ? 0.06 : -0.28, rng() * Math.PI, k === 0 ? -0.05 : 0.24);
+            const ang = (k / Math.max(1, count)) * Math.PI * 2 + rng() * 0.6;
+            const rad = k === 0 ? 0 : 0.11;
+            spire.position.set(cx + Math.cos(ang) * rad, cy + hs * 0.07, cz + Math.sin(ang) * rad);
+            spire.rotation.set(k === 0 ? 0.05 : -0.24 + rng() * 0.2, rng() * Math.PI, k === 0 ? -0.04 : 0.22);
             spire.castShadow = true;
             group.add(spire);
           }
         };
 
-        if (useTallBackFeature && !landmarkPlaced && rng() < 0.68) {
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.72) {
+          // Single unique focal sanctuary landmark per level (never 2 shrines next to each other!)
           landmarkPlaced = true;
-          addOnShelf('hillSingleA', 0, -0.02, 0, 1.26, rng() * Math.PI * 2, varyCliffTint());
-          const starLandmark: WorldModelKey = (['kaykitShrine', 'towerBaseBlue', 'pillarStone'] as WorldModelKey[])[
-            Math.floor(rng() * 3)
-          ];
-          const sc = starLandmark === 'towerBaseBlue' ? 0.52 : starLandmark === 'pillarStone' ? 0.58 : 0.64;
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24, rng() * Math.PI * 2, varyCliffTint());
+          const starLandmark: WorldModelKey = rng() > 0.45 ? 'kaykitShrine' : 'towerBaseBlue';
+          const sc = starLandmark === 'towerBaseBlue' ? 0.52 : 0.62;
           addOnShelf(starLandmark, 0, 0.26, 0, sc, Math.atan2(centerX - px, centerZ - pz));
-          const lant = addOnShelf('lantern', 0.36, 0.26, 0.2, 0.42);
-          if (lant) {
-            const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
-            orb.position.set(0.36, 0.74, 0.2);
-            group.add(orb);
-          }
-          addStarCrystal(-0.34, 0.28, 0.16, 0.95);
         } else if (useTallBackFeature) {
-          addOnShelf(rng() > 0.45 ? 'mountainC' : 'hillSingleA', 0, -0.04, 0, 0.92, rng() * Math.PI * 2, varyCliffTint());
-          const ruinProp: WorldModelKey = (['statueObelisk', 'pillarStone', 'kaykitShrine'] as WorldModelKey[])[
-            Math.floor(rng() * 3)
-          ];
-          addOnShelf(ruinProp, -0.04, 0.26, -0.04, ruinProp === 'statueObelisk' ? 0.65 : 0.56);
-          addStarCrystal(0.28, 0.28, 0.18, 0.85);
-        } else {
-          // Low weathered temple terrace with stone pillars, wildflowers & starlight shards
-          addOnShelf('hillSingleB', 0, -0.05, 0, 1.06 + rng() * 0.18, rng() * Math.PI * 2, varyCliffTint());
-          if (rng() < 0.55) {
-            addOnShelf('pillarStone', -0.14, 0.22, -0.08, 0.46);
+          const backRoll = rng();
+          if (backRoll < 0.34) {
+            // Twilight evergreen pine on a grassy terrace
+            addOnShelf('hillSingleA', 0, -0.04, 0, 1.1 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf(rng() > 0.4 ? 'treePine' : 'treeSingleA', 0, 0.24, 0, 0.62 + rng() * 0.1);
+          } else if (backRoll < 0.62 && starObelisksPlaced < 2) {
+            // Ancient carved obelisk on a sculpted rocky crag (max 2 per level)
+            starObelisksPlaced++;
+            addOnShelf('mountainC', 0, -0.05, 0, 0.9, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('statueObelisk', 0, 0.26, 0, 0.62, Math.atan2(centerX - px, centerZ - pz));
+          } else if (backRoll < 0.82 && starLanternsPlaced < 2) {
+            // Warm glowing temple lantern on a weathered boulder shelf (max 2 per level)
+            starLanternsPlaced++;
+            addOnShelf('rockLarge', 0, -0.08, 0, 0.78 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            const lant = addOnShelf('lantern', 0, 0.28, 0, 0.44, Math.atan2(centerX - px, centerZ - pz));
+            if (lant) {
+              const orb = new THREE.Mesh(lanternGlowGeo, lanternGlowMat);
+              orb.position.set(0, 0.74, 0);
+              group.add(orb);
+            }
           } else {
-            addOnShelf('rockSingleD', -0.14, 0.2, -0.06, 0.65, rng() * Math.PI * 2, varyCliffTint());
+            // Clean sculpted twilight crag (natural negative space — zero clutter!)
+            addOnShelf(rng() > 0.5 ? 'mountainC' : 'rockLarge', 0, -0.06, 0, 0.88 + rng() * 0.16, rng() * Math.PI * 2, varyCliffTint());
           }
-          addOnShelf(rng() > 0.45 ? 'flower1Clump' : 'bushSmallFlowers', 0.2, 0.22, 0.14, rng() > 0.45 ? 0.36 : 0.22);
-          addStarCrystal(0.08, 0.24, -0.16, 0.72);
+        } else {
+          // Varied low temple shore: blend 3 base silhouettes, strict 1 centered prop (or bare stone), rare crystals/pillars
+          const lowRoll = rng();
+          if (lowRoll < 0.3) {
+            // Clean bare weathered boulder outcrop for visual breathing room
+            addOnShelf(rng() > 0.5 ? 'rockWide' : 'rockSmall', 0, -0.08, 0, 0.68 + rng() * 0.18, rng() * Math.PI * 2, varyCliffTint());
+          } else if (lowRoll < 0.52 && starCrystalsPlaced < 3) {
+            // Rare luminous starlight crystal cluster (max 3 per level, sole hero prop on shelf!)
+            starCrystalsPlaced++;
+            addOnShelf(rng() > 0.5 ? 'rockWide' : 'hillSingleB', 0, -0.06, 0, 0.92 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            addStarCrystal(0, 0.24, 0, 0.85);
+          } else if (lowRoll < 0.7 && starPillarsPlaced < 2) {
+            // Single weathered stone pillar (capped at 2 per level!)
+            starPillarsPlaced++;
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.04 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('pillarStone', 0, 0.22, 0, 0.48);
+          } else if (lowRoll < 0.85) {
+            // Sculpted rock outcrop on grassy terrace
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.02 + rng() * 0.16, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('rockSingleD', 0, 0.2, 0, 0.68, rng() * Math.PI * 2, varyCliffTint());
+          } else {
+            // Soft twilight flora accent on grassy shelf
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.02 + rng() * 0.16, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf(rng() > 0.45 ? 'flower1Clump' : 'bushSmallFlowers', 0, 0.22, 0, rng() > 0.45 ? 0.38 : 0.24);
+          }
         }
       } else if (level.biome === 'pirate') {
         // Pirate Cove (Chapter 9 — Twin Spirits): Strict 1-hero-prop-per-shelf rule (ZERO clipping!)
