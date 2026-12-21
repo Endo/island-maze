@@ -1327,45 +1327,6 @@ svg {
   z-index: 2;
 }
 
-.prog-slot.is-queued-return {
-  outline: 2px dashed #7ce8ff;
-  outline-offset: 2px;
-  box-shadow: 0 0 12px rgba(92, 205, 255, 0.55);
-}
-
-.slot-queued-badge {
-  position: absolute;
-  top: -6px;
-  left: -6px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #56d8ff 0%, #1d8cf8 100%);
-  border: 1.5px solid #e6faff;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 15px;
-  text-align: center;
-  box-shadow: 0 2px 6px rgba(6, 20, 42, 0.55);
-  pointer-events: none;
-  z-index: 4;
-}
-
-.track-echo-depth-pill {
-  margin-left: 4px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #56d8ff 0%, #1d8cf8 100%);
-  border: 1.5px solid #e6faff;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 13px;
-  box-shadow: 0 2px 6px rgba(6, 20, 42, 0.45);
-}
-
 .prog-slot.is-drag-target {
   outline: 2.5px dashed #1d8fe1;
   outline-offset: 1px;
