@@ -423,6 +423,10 @@ export const CURATED_LEVELS: LevelDef[] = [
     allowedSignals: [],
     stars: { goldMaxBlocks: 5, silverMaxBlocks: 6 },
     difficultyScore: 3.1,
+    tutorial: {
+      en: "You don't have to fill every slot—leave extra ones empty whenever you want!",
+      es: 'No tienes que llenar todos los espacios: ¡deja vacíos los que no necesites!',
+    },
   },
   {
     id: 'ch2-7',
@@ -1066,6 +1070,10 @@ export const CURATED_LEVELS: LevelDef[] = [
     allowedSignals: [],
     stars: { goldMaxBlocks: 6, silverMaxBlocks: 7 },
     difficultyScore: 6.7,
+    tutorial: {
+      en: 'Reminder: extra slots can stay empty—you only need the steps that get you there!',
+      es: 'Recuerda: los espacios extra pueden quedar vacíos, ¡usa solo los pasos necesarios!',
+    },
   },
   {
     id: 'ch5-3',
