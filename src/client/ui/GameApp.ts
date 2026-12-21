@@ -1661,16 +1661,6 @@ export class GameApp {
                 <span class="menu-btn-badge is-stars">★ ${totalStars}/${maxStars}</span>
               </button>
 
-              <button type="button" class="menu-big-btn glossy-3d is-secondary" data-action="open-wardrobe">
-                <span class="menu-btn-left">
-                  <span class="menu-btn-icon is-avatar" aria-hidden="true">
-                    ${renderSpeciesBadgeSvg(save.appearance, 26)}
-                  </span>
-                  <span class="menu-btn-label">${escapeHtml(t.customizeCharacter)}</span>
-                </span>
-                <span class="menu-btn-badge">${escapeHtml(save.explorerName)}</span>
-              </button>
-
               <button type="button" class="menu-big-btn glossy-3d is-secondary" data-action="open-options">
                 <span class="menu-btn-left">
                   <span class="menu-btn-icon" aria-hidden="true">
