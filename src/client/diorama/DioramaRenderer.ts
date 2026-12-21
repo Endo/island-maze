@@ -3454,33 +3454,60 @@ export class DioramaRenderer implements IDioramaRenderer {
           }
         }
       } else if (level.biome === 'oasis') {
-        // Portal Oasis (Chapter 7): Rich varied golden/terracotta sand cliffs, vivid green palms, cacti, wildflowers & obelisks!
-        if (useTallBackFeature && !landmarkPlaced && rng() < 0.6) {
+        // Portal Oasis (Chapter 7): Varied mix of lush green oasis hills, smooth sandstone boulders,
+        // ancient desert ruins/fountains/tents, and occasional canyon cliffs — zero repetitive hex-pillar spam!
+        const warmSandStone = 0xdcc092;
+        if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
           landmarkPlaced = true;
-          addOnShelf('rocksSandA', 0, -0.04, 0, 0.94, rng() * Math.PI * 2, varyCliffTint());
-          addOnShelf(rng() > 0.5 ? 'statueObelisk' : 'statueRing', 0, 0.28, 0, 0.64, Math.atan2(centerX - px, centerZ - pz));
-          addOnShelf('palmBend', -0.34, 0.24, -0.18, 0.46);
-          addOnShelf('bushSmallFlowers', 0.3, 0.26, 0.22, 0.24);
+          // Distinct oasis landmark (stone archway, fountain, explorer tent, or standing stone ring)
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24 + rng() * 0.14);
+          const oasisLandmark: WorldModelKey = (['fountainRound', 'wallDoorwayRound', 'statueRing', 'tentOpen'] as WorldModelKey[])[
+            Math.floor(rng() * 4)
+          ];
+          const lScale =
+            oasisLandmark === 'fountainRound'
+              ? 0.44
+              : oasisLandmark === 'tentOpen'
+                ? 0.56
+                : 0.64;
+          addOnShelf(oasisLandmark, 0, 0.28, 0, lScale, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('palmBend', -0.36, 0.24, -0.18, 0.48);
+          addOnShelf('bushSmallFlowers', 0.32, 0.24, 0.2, 0.24);
         } else if (useTallBackFeature) {
-          addOnShelf(rng() > 0.5 ? 'rocksSandA' : 'rocksSandB', 0, -0.05, 0, 0.84 + rng() * 0.18, rng() * Math.PI * 2, varyCliffTint());
-          if (rng() < 0.68) {
-            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.08, 0.28, -0.08, 0.46 + rng() * 0.1);
-            addOnShelf('grassSmall', 0.24, 0.28, 0.18, 0.34);
+          const styleRoll = rng();
+          if (styleRoll < 0.34) {
+            // Lush oasis palm grove on a green grassy hill
+            addOnShelf('hillSingleA', 0, -0.04, 0, 1.15 + rng() * 0.16);
+            addOnShelf('palmDetailedStraight', -0.12, 0.24, -0.1, 0.52);
+            addOnShelf('palmBend', 0.22, 0.22, 0.16, 0.38);
+            addOnShelf('flower3Clump', 0.18, 0.24, -0.18, 0.36);
+          } else if (styleRoll < 0.68) {
+            // Smooth sculpted sandstone boulder + ancient obelisk / broken arch
+            addOnShelf(rng() > 0.5 ? 'rockLarge' : 'rockWide', 0, -0.08, 0, 0.72 + rng() * 0.16, rng() * Math.PI * 2, warmSandStone);
+            addOnShelf(rng() > 0.5 ? 'statueObelisk' : 'wallArch', 0.04, 0.28, -0.04, 0.56);
+            addOnShelf('cactusTall', -0.28, 0.2, 0.2, 0.48);
           } else {
-            addOnShelf(rng() > 0.5 ? 'cactusTall' : 'cactusShort', 0.05, 0.28, 0.05, 0.55);
-            addOnShelf('flower3Clump', -0.22, 0.26, 0.16, 0.36);
+            // Occasional terracotta canyon outcrop for contrast (NOT repeated everywhere!)
+            addOnShelf('rocksSandA', 0, -0.05, 0, 0.84 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('palmBend', -0.08, 0.28, -0.08, 0.44);
           }
         } else {
-          // Solid raised golden/ochre rock terrace with subtle cactus, oasis blooms & at most 1 subtle beach crab
-          addOnShelf('rocksSandB', 0, -0.02, 0, 0.96 + rng() * 0.16, rng() * Math.PI * 2, varyCliffTint());
-          const roll = rng();
-          if (roll < 0.35 && crabsPlaced < 1) {
-            crabsPlaced++;
-            addOnShelf('crab', (rng() - 0.5) * 0.14, 0.34, (rng() - 0.5) * 0.14, 0.22, Math.atan2(centerX - px, centerZ - pz));
-          } else if (roll < 0.7) {
-            addOnShelf('cactusShort', 0.08, 0.32, 0.06, 0.44);
+          // Varied low shoreline: smooth sandstone boulders, grassy oasis patches, or occasional sand cliff
+          const lowStyle = rng();
+          if (lowStyle < 0.42) {
+            addOnShelf(rng() > 0.5 ? 'rockWide' : 'rockSmall', 0, -0.08, 0, 0.62 + rng() * 0.18, rng() * Math.PI * 2, warmSandStone);
+            if (crabsPlaced < 1 && rng() < 0.45) {
+              crabsPlaced++;
+              addOnShelf('crab', 0.04, 0.24, 0.04, 0.22, Math.atan2(centerX - px, centerZ - pz));
+            } else {
+              addOnShelf(rng() > 0.5 ? 'cactusShort' : 'grassSmall', 0.08, 0.22, 0.06, 0.4);
+            }
+          } else if (lowStyle < 0.78) {
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.02 + rng() * 0.18);
+            addOnShelf(rng() > 0.5 ? 'flower3Clump' : 'bushSmallFlowers', 0.08, 0.22, 0.06, rng() > 0.5 ? 0.38 : 0.22);
           } else {
-            addOnShelf(rng() > 0.5 ? 'flower3Clump' : 'bushSmallFlowers', 0.06, 0.32, 0.06, rng() > 0.5 ? 0.36 : 0.22);
+            addOnShelf('rocksSandB', 0, -0.04, 0, 0.82 + rng() * 0.14, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('cactusShort', 0.06, 0.28, 0.04, 0.4);
           }
         }
       } else if (level.biome === 'starlight') {
@@ -3548,31 +3575,43 @@ export class DioramaRenderer implements IDioramaRenderer {
           addStarCrystal(0.08, 0.24, -0.16, 0.72);
         }
       } else if (level.biome === 'pirate') {
-        // Pirate Cove (Chapter 9 — Twin Spirits): Wooden docks, pirate flags, barrels, crates, cannons & bent palms!
+        // Pirate Cove (Chapter 9 — Twin Spirits): Varied grassy hills, smooth sea boulders, wooden docks,
+        // watchtowers, pirate flags, barrels, crates, cannons & bent palms (zero repetitive rock spam!)
+        const coveStone = 0xc9b08a;
         if (useTallBackFeature && !landmarkPlaced && rng() < 0.65) {
           landmarkPlaced = true;
-          addOnShelf('rocksSandA', 0, -0.04, 0, 0.95);
-          addOnShelf(rng() > 0.5 ? 'pirateWatchTower' : 'pirateDock', 0, 0.2, 0, 0.42, Math.atan2(centerX - px, centerZ - pz));
-          addOnShelf('flagPirate', 0.32, 0.22, 0.16, 0.52);
+          addOnShelf('hillSingleA', 0, -0.02, 0, 1.24);
+          addOnShelf(rng() > 0.5 ? 'pirateWatchTower' : 'pirateDock', 0, 0.24, 0, 0.56, Math.atan2(centerX - px, centerZ - pz));
+          addOnShelf('flagPirate', 0.34, 0.24, 0.16, 0.52);
         } else if (useTallBackFeature) {
-          addOnShelf(rng() > 0.5 ? 'rocksSandA' : 'rocksSandB', 0, -0.05, 0, 0.85 + rng() * 0.15);
-          if (rng() < 0.6) {
-            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.1, 0.2, -0.1, 0.44 + rng() * 0.1);
+          const pRoll = rng();
+          if (pRoll < 0.45) {
+            addOnShelf('hillSingleA', 0, -0.04, 0, 1.14 + rng() * 0.16);
+            addOnShelf(rng() > 0.5 ? 'palmBend' : 'palmDetailedStraight', -0.08, 0.24, -0.08, 0.48 + rng() * 0.08);
+            addOnShelf('pirateBarrel', 0.26, 0.22, 0.16, 0.48);
+          } else if (pRoll < 0.78) {
+            addOnShelf('rockLarge', 0, -0.08, 0, 0.74 + rng() * 0.14, rng() * Math.PI * 2, coveStone);
+            addOnShelf('flagPirate', 0, 0.28, 0, 0.5);
+            addOnShelf('pirateCrate', 0.24, 0.24, 0.18, 0.45);
           } else {
-            addOnShelf('flagPirate', 0, 0.2, 0, 0.5);
-            addOnShelf('pirateBarrel', 0.25, 0.2, 0.14, 0.55);
+            addOnShelf('rocksSandA', 0, -0.05, 0, 0.84, rng() * Math.PI * 2, varyCliffTint());
+            addOnShelf('palmBend', -0.08, 0.28, -0.08, 0.44);
           }
         } else {
-          // Solid raised sandy rock terrace with barrels, crates, cannons & crabs on dry land
-          addOnShelf('rocksSandB', 0, -0.02, 0, 0.96 + rng() * 0.14);
+          // Varied low pirate shore: smooth sea rocks, grassy shelves, docks & props (at most 1 subtle crab)
+          if (rng() < 0.5) {
+            addOnShelf(rng() > 0.5 ? 'rockWide' : 'rockSmall', 0, -0.08, 0, 0.62 + rng() * 0.16, rng() * Math.PI * 2, coveStone);
+          } else {
+            addOnShelf('hillSingleB', 0, -0.05, 0, 1.02 + rng() * 0.16);
+          }
           const pLow: WorldModelKey = (['pirateBarrel', 'pirateCrate', 'pirateCannon'] as WorldModelKey[])[
             Math.floor(rng() * 3)
           ];
           if (crabsPlaced < 1 && rng() < 0.25) {
             crabsPlaced++;
-            addOnShelf('crab', 0.06, 0.34, 0.04, 0.22, Math.atan2(centerX - px, centerZ - pz));
+            addOnShelf('crab', 0.06, 0.24, 0.04, 0.22, Math.atan2(centerX - px, centerZ - pz));
           } else {
-            addOnShelf(pLow, 0.06, 0.34, 0.04, 0.46, Math.atan2(centerX - px, centerZ - pz));
+            addOnShelf(pLow, 0.06, 0.24, 0.04, 0.46, Math.atan2(centerX - px, centerZ - pz));
           }
         }
       } else {
