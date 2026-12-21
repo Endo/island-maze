@@ -2161,89 +2161,100 @@ export class DioramaRenderer implements IDioramaRenderer {
     const helixPts: THREE.Vector3[] = [];
     const turns = 2.75;
     const segments = 36;
-    const coilRadius = 0.175;
-    const coilHeight = 0.145;
+    // Wide, clearly visible brushed-steel helical spring coil underneath the timber board
+    const coilRadius = 0.215;
+    const coilHeight = 0.175;
     for (let i = 0; i <= segments; i++) {
       const frac = i / segments;
       const ang = frac * turns * Math.PI * 2;
       helixPts.push(
         new THREE.Vector3(
           Math.cos(ang) * coilRadius,
-          0.012 + frac * coilHeight,
+          0.014 + frac * coilHeight,
           Math.sin(ang) * coilRadius
         )
       );
     }
     const helixCurve = new THREE.CatmullRomCurve3(helixPts);
-    const coilGeo = this.trackGeo(new THREE.TubeGeometry(helixCurve, 36, 0.022, 7, false));
+    const coilGeo = this.trackGeo(new THREE.TubeGeometry(helixCurve, 36, 0.027, 8, false));
     const coilMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xdce4ee,
-        roughness: 0.26,
-        metalness: 0.72,
+        color: 0xcbd5e1,
+        roughness: 0.3,
+        metalness: 0.65,
       })
     );
     const coil = new THREE.Mesh(coilGeo, coilMat);
     coil.castShadow = true;
     springGroup.add(coil);
 
-    // 3. Bouncy red-coral cushioned bumper pad perched cleanly on top of the coil
-    const rimGeo = this.trackGeo(new THREE.CylinderGeometry(0.285, 0.275, 0.036, 20));
-    const rimMat = this.trackMat(
+    // 3. Adventure-themed timber & bronze springboard deck (replaces circus red/star pad!)
+    const woodMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xf8f9fa,
+        color: 0xc88b4b,
+        roughness: 0.72,
+        metalness: 0.04,
+      })
+    );
+    const woodDarkMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x8f5d2e,
+        roughness: 0.78,
+        metalness: 0.04,
+      })
+    );
+    const bronzeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd4a348,
         roughness: 0.42,
-        metalness: 0.05,
+        metalness: 0.45,
       })
     );
-    const rim = new THREE.Mesh(rimGeo, rimMat);
-    rim.position.y = 0.165;
-    rim.castShadow = true;
-    rim.receiveShadow = true;
-    springGroup.add(rim);
 
-    const cushionGeo = this.trackGeo(new THREE.CylinderGeometry(0.245, 0.265, 0.045, 20));
-    const cushionMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xf94144,
-        emissive: 0xc92a2a,
-        emissiveIntensity: 0.22,
-        roughness: 0.36,
-      })
-    );
-    const cushion = new THREE.Mesh(cushionGeo, cushionMat);
-    cushion.position.y = 0.188;
-    cushion.castShadow = true;
-    cushion.receiveShadow = true;
-    springGroup.add(cushion);
+    // Slatted wooden springboard deck (3 warm oak planks resting on bronze cross-ribs)
+    const ribGeo = this.trackGeo(new RoundedBoxGeometry(0.54, 0.024, 0.5, 2, 0.008));
+    const rib = new THREE.Mesh(ribGeo, woodDarkMat);
+    rib.position.y = 0.184;
+    rib.castShadow = true;
+    springGroup.add(rib);
 
-    // Crisp golden-yellow 4-point bounce star emblem on top of the red cushion
-    const starShape = new THREE.Shape();
-    const outerR = 0.155;
-    const innerR = 0.062;
-    for (let i = 0; i < 8; i++) {
-      const ang = (i * Math.PI) / 4;
-      const r = i % 2 === 0 ? outerR : innerR;
-      const sx = Math.cos(ang) * r;
-      const sy = Math.sin(ang) * r;
-      if (i === 0) starShape.moveTo(sx, sy);
-      else starShape.lineTo(sx, sy);
+    const plankGeo = this.trackGeo(new RoundedBoxGeometry(0.58, 0.032, 0.148, 2, 0.01));
+    for (const pz of [-0.175, 0, 0.175]) {
+      const plank = new THREE.Mesh(plankGeo, woodMat);
+      plank.position.set(0, 0.204, pz);
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      springGroup.add(plank);
     }
-    starShape.closePath();
-    const starGeo = this.trackGeo(new THREE.ShapeGeometry(starShape));
-    starGeo.rotateX(-Math.PI / 2);
-    const starMat = this.trackMat(
+
+    // 4 bronze corner rivets anchoring the springboard planks
+    const rivetGeo = this.trackGeo(new THREE.CylinderGeometry(0.026, 0.03, 0.016, 10));
+    for (const [rx, rz] of [
+      [-0.22, -0.19],
+      [0.22, -0.19],
+      [-0.22, 0.19],
+      [0.22, 0.19],
+    ]) {
+      const rivet = new THREE.Mesh(rivetGeo, bronzeMat);
+      rivet.position.set(rx, 0.222, rz);
+      springGroup.add(rivet);
+    }
+
+    // Subtle carved bronze-gold lift ring in the center of the board (clean, non-circus cue)
+    const liftRingGeo = this.trackGeo(new THREE.RingGeometry(0.095, 0.13, 20));
+    liftRingGeo.rotateX(-Math.PI / 2);
+    const liftMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xffd43b,
-        emissive: 0xffb703,
-        emissiveIntensity: 0.42,
-        roughness: 0.28,
+        color: 0xffe49e,
+        emissive: 0xd99b26,
+        emissiveIntensity: 0.28,
+        roughness: 0.38,
         side: THREE.DoubleSide,
       })
     );
-    const star = new THREE.Mesh(starGeo, starMat);
-    star.position.y = 0.213;
-    springGroup.add(star);
+    const liftRing = new THREE.Mesh(liftRingGeo, liftMat);
+    liftRing.position.y = 0.223;
+    springGroup.add(liftRing);
 
     this.worldGroup.add(springGroup);
     this.bounceTiles.push({ x, y, springGroup, bouncePulse: 0 });
