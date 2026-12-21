@@ -3476,17 +3476,15 @@ export class DioramaRenderer implements IDioramaRenderer {
           landmarkPlaced = true;
           // Distinct oasis landmark (stone archway, fountain, explorer tent, or standing stone ring)
           addOnShelf('hillSingleA', 0, -0.02, 0, 1.24 + rng() * 0.14);
-          const oasisLandmark: WorldModelKey = (['fountainRound', 'wellBlue', 'tentOpen', 'kaykitShrine'] as WorldModelKey[])[
-            Math.floor(rng() * 4)
+          const oasisLandmark: WorldModelKey = (['fountainRound', 'tentOpen', 'kaykitShrine'] as WorldModelKey[])[
+            Math.floor(rng() * 3)
           ];
           const lScale =
             oasisLandmark === 'fountainRound'
               ? 0.44
               : oasisLandmark === 'tentOpen'
                 ? 0.56
-                : oasisLandmark === 'wellBlue'
-                  ? 0.58
-                  : 0.62;
+                : 0.62;
           addOnShelf(oasisLandmark, 0, 0.28, 0, lScale, Math.atan2(centerX - px, centerZ - pz));
           addOnShelf('palmBend', -0.36, 0.24, -0.18, 0.48);
           addOnShelf('bushSmallFlowers', 0.32, 0.24, 0.2, 0.24);
