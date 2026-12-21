@@ -71,6 +71,7 @@ These rules are **mandatory** whenever adding, modifying, or wiring 3D models, b
 ## 6. Pre-Push Verification Gate
 
 - Always run `npm run build` (`tsc --noEmit && vite build`) before committing.
+- Always commit and push verified changes to `origin/main` immediately once verification passes so the live deployment stays up to date.
 - Always run `npx vitest run` whenever levels, core simulation, solver, or star scoring change (all curated levels must pass solvability, mechanic relevance, and 3★ optimal path checks).
 - Never delete curated levels when inserting new ramp-up levels; shift later levels forward instead.
 - Keep all player-facing EN/ES UI and tutorials warm, playful, and **100% free of coding/STEM jargon**.
