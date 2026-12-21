@@ -1072,8 +1072,31 @@ export const CURATED_LEVELS: LevelDef[] = [
     difficultyScore: 6.5,
     tutorial: {
       highlightPalette: 'call1',
-      en: 'Put Totem [1] at the end of Totem [1] so it echoes all the way to the chest!',
-      es: '¡Pon el Tótem [1] al final del Tótem [1] para avanzar en eco hasta el cofre!',
+      en: 'Put Forward then Totem 1 inside Totem 1—Totem 1 calls itself over and over!',
+      es: '¡Pon Avanzar y Tótem 1 dentro de Tótem 1: Tótem 1 se llama a sí mismo una y otra vez!',
+      guidedStages: [
+        {
+          track: 'r1',
+          expectedActions: ['forward'],
+          highlightAction: 'forward',
+          en: 'First, tap Forward to put 1 step inside Totem 1.',
+          es: 'Primero, toca Avanzar para poner 1 paso dentro de Tótem 1.',
+        },
+        {
+          track: 'r1',
+          expectedActions: ['forward', 'call1'],
+          highlightAction: 'call1',
+          en: 'Now tap Totem 1 inside itself—Totem 1 calls itself over and over!',
+          es: '¡Ahora toca Tótem 1 dentro de sí mismo: Tótem 1 se llama a sí mismo una y otra vez!',
+        },
+        {
+          track: 'main',
+          expectedActions: ['call1'],
+          highlightAction: 'call1',
+          en: 'Awesome! Put Totem 1 in your Path—it will call itself over and over to reach the chest!',
+          es: '¡Genial! Pon Tótem 1 en tu Camino: ¡se llamará a sí mismo una y otra vez hasta el cofre!',
+        },
+      ],
     },
   },
   {
