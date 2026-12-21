@@ -398,15 +398,13 @@ svg {
 }
 
 /* =========================================================
-   FLOATING TOP HUD (Max-Width 390px)
+   FLOATING TOP HUD (Full-Width Edge Anchored)
    ========================================================= */
 .hud-bar {
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(100% - 20px);
-  max-width: 420px;
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -430,7 +428,7 @@ svg {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 7px;
+  gap: 5px;
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -442,22 +440,23 @@ svg {
 .hud-gem-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 6px 16px 6px 10px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 9px 2px 6px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(22, 48, 86, 0.92) 0%, rgba(10, 24, 46, 0.95) 100%);
-  border: 2px solid rgba(255, 168, 218, 0.62);
+  background: rgba(11, 31, 56, 0.42);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(255, 178, 222, 0.48);
   box-shadow:
-    0 4px 0 rgba(7, 17, 34, 0.72),
-    0 6px 14px rgba(6, 18, 36, 0.42),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.24);
+    0 2px 8px rgba(6, 18, 36, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: #ffffff;
-  font-size: 20px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 800;
   line-height: 1;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.55);
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   overflow: visible;
   transition: border-color 300ms ease;
@@ -468,26 +467,26 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
   perspective: 140px;
 }
 
 .hud-gem-3d-body {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   transform-style: preserve-3d;
   animation: hudGem3dSway 4.2s ease-in-out infinite;
-  filter: drop-shadow(0 2px 6px rgba(255, 62, 162, 0.72));
+  filter: drop-shadow(0 1px 4px rgba(255, 62, 162, 0.68));
 }
 
 .hud-gem-layer {
   position: absolute;
   inset: 0;
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   display: block;
 }
 
