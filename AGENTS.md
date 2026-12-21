@@ -1,0 +1,66 @@
+# Island Steps (`RoboMaze`) — Project & 3D Scene Quality Rules
+
+These rules are **mandatory** whenever adding, modifying, or wiring 3D models, biomes, or scene decorations in `WorldAssets.ts`, `DioramaRenderer.ts`, or `public/models/`. Never skip these checks — they prevent asset whack-a-mole.
+
+---
+
+## 1. Pre-Import Asset Inspection Gate (Before Wiring Any `.glb` / `.gltf` / `.obj`)
+
+1. **Audit Bounding Box & Scale First:**
+   - Before referencing any new model in `WorldAssets.ts`, run a quick script to inspect its raw vertex/accessor `maxSpan`.
+   - Any model whose raw span is outside `[0.5, 2.5]` **MUST** have an explicit entry in `NORMALIZED_TARGET_SPAN` in `WorldAssets.ts` so it auto-normalizes at load time (prevents giant centimeter-scale models like 779-unit OBJ files and microscopic 0.02-unit models).
+2. **Audit External Texture Dependencies:**
+   - Inspect `gltf.images` in the `.glb` JSON header before importing.
+   - If the model references an external texture URI (e.g., `Textures/colormap.png`), extract that texture into the matching folder AND preload/bind it with a cache-bust query param (`?v=...`) so models **never** render untextured pure white.
+3. **Top-Down Isometric Silhouette & Quality Check:**
+   - Every asset must look good specifically from our **52°–58° isometric camera** (not just from a flat side view).
+   - **Reject** crude primitive-box/cylinder/stick assets, 4-leaf `+`-shaped palms (use detailed 8-frond versions), and elongated horizontal hedge-bushes that read as flat blobs from above.
+4. **Mobile File-Size Budget:**
+   - Keep individual world props under `~200 KB`. Never drop multi-megabyte monolithic scenes (`> 1 MB`) into `public/models/` without optimization.
+
+---
+
+## 2. Surface Texture & Material Cohesion Gate
+
+1. **Zero Untextured Flat White/Grey Solids:**
+   - Every stone, cliff, hill, statue, or lamp must either carry a verified diffuse/colormap texture OR be registered in `WEATHERED_TERRAIN_KEYS` (`applyTerrainWeathering` in `WorldAssets.ts`) so it gets world-space grain, hairline cracks, tonal variance, and base AO.
+2. **Harmonize With Sunlit Tiles:**
+   - Never place harsh pitch-black / high-metalness collars or borders directly on sunlit sandstone pavers. Match warm carved sandstone or the biome's natural palette.
+3. **Bump Cache-Bust Params on Replaced Assets:**
+   - Because `nginx.conf` caches `/assets/` and static models aggressively, always bump `?v=N` when replacing an existing image or `.glb` at the same path.
+
+---
+
+## 3. Placement, Footprint & Grounding Gate (Zero Clipping, Zero Floating, Zero Overhang)
+
+1. **Strict 1-Hero-Prop-Per-Shelf Rule:**
+   - Place **at most ONE hero prop** (landmark, tree/palm, cactus, or structure) on any 1-tile hex shelf (`hillSingleA/B`, `rockLarge/Wide/Small`, `rocksSandA/B`), centered cleanly at `(0, topY, 0)`.
+   - Never cram a second large prop (like a palm trunk next to a building/tent) onto the same 1-tile hex.
+2. **Footprint Fit Check:**
+   - A prop's rendered width/depth (`targetSpan * scale`) **MUST stay inside the supporting shelf's flat top** (`<= 0.80` of the shelf's diameter). Never place wide awning tents, stakes, or square footprints whose corners hang off the hex into thin air.
+3. **Solid Grounding Only (Never on Water):**
+   - Land props (crabs, cacti, barrels, crates, cannons, flowers, statues) may **only** sit on solid raised terrain at verified top surface `Y` — never on thin sunken beach decals and never offset off the edge of a boulder over the sea.
+4. **Camera-Ray Occlusion Guard:**
+   - Every tall prop (`trees`, `palms`, `mountains`, `towers`, `landmarks`) must pass `wouldOccludePlayableTile(gx, gy)` so playable tiles are never hidden behind scenery.
+
+---
+
+## 4. Biome & Narrative Cohesion Gate
+
+1. **Strict Biome Context Matching:**
+   - **Medieval village props** (`wellBlue`, `windmillBlue`, `towerBlue`) → `meadow` / `autumn` ONLY (never desert `oasis` or `pirate`).
+   - **Freshwater pond flora** (`waterlilyA/B`, `waterplantA/B`) → `meadow` / `lagoon` ONLY (never open-ocean biomes: `autumn`, `crystal`, `oasis`, `starlight`, `pirate`).
+   - **Paper-thin modular wall facades** (`wallArch`, `wallDoorwayRound`) → NEVER placed standalone in the middle of an open island without connecting structure.
+   - **Subtle wildlife accents** (`crab`) → capped at **at most 1 per level**, perched cleanly on a dry rock shore.
+2. **Anti-Monotony Rule:**
+   - Never repeat the exact same rock or cliff model on more than `~35%` of shelves in a biome.
+   - Every biome must blend at least **3 distinct base silhouettes** (e.g., grassy hills, smooth sculpted boulders, canyon crags) with per-clump tonal variance (`varyCliffTint()`) and distinct focal landmarks.
+
+---
+
+## 5. Pre-Push Verification Gate
+
+- Always run `npm run build` (`tsc --noEmit && vite build`) before committing.
+- Always run `npx vitest run` whenever levels, core simulation, solver, or star scoring change (all curated levels must pass solvability, mechanic relevance, and 3★ optimal path checks).
+- Never delete curated levels when inserting new ramp-up levels; shift later levels forward instead.
+- Keep all player-facing EN/ES UI and tutorials warm, playful, and **100% free of coding/STEM jargon**.
