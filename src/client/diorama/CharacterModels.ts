@@ -1899,6 +1899,7 @@ export class CharacterTurntablePreview {
 
   private pedestalGeos: THREE.BufferGeometry[] = [];
   private pedestalMats: THREE.Material[] = [];
+  private pedestalTextures: THREE.Texture[] = [];
 
   private rafId: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -2027,45 +2028,300 @@ export class CharacterTurntablePreview {
     this.turntableGroup.rotation.y = Math.PI - 0.22;
     this.scene.add(this.turntableGroup);
 
-    // Runic grassy stone turntable pedestal
-    const topGeo = new THREE.CylinderGeometry(0.52, 0.55, 0.08, 32);
-    const topMat = new THREE.MeshStandardMaterial({ color: 0xf4e4c3, roughness: 0.72 });
+    // Weathered Ancient-Ruin Carved Stone Pedestal (seeded procedural cracks, grain, & masonry relief)
+    const makeSeededRng = (seed: number) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    };
+
+    const buildRuinStoneTextures = (
+      variant: 'top' | 'base',
+    ): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } => {
+      const size = 256;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = size;
+      colorCanvas.height = size;
+      const cctx = colorCanvas.getContext('2d')!;
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bctx = bumpCanvas.getContext('2d')!;
+
+      const rng = makeSeededRng(variant === 'top' ? 4109 : 8821);
+
+      // Base warm sandstone (top) vs cooler weathered limestone/ashlar stone (base)
+      cctx.fillStyle = variant === 'top' ? '#dfd0b0' : '#968f82';
+      cctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#888888';
+      bctx.fillRect(0, 0, size, size);
+
+      // Broad tonal weathering patches (sun-bleached & aged mineral zones)
+      for (let i = 0; i < 65; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const r = 14 + rng() * 38;
+        const light = rng() > 0.45;
+        const alpha = 0.04 + rng() * 0.08;
+        cctx.fillStyle =
+          variant === 'top'
+            ? light
+              ? `rgba(248, 238, 212, ${alpha})`
+              : `rgba(138, 118, 86, ${alpha})`
+            : light
+              ? `rgba(196, 189, 174, ${alpha})`
+              : `rgba(74, 70, 62, ${alpha})`;
+        cctx.beginPath();
+        cctx.arc(x, y, r, 0, Math.PI * 2);
+        cctx.fill();
+
+        bctx.fillStyle = light
+          ? `rgba(165, 165, 165, ${alpha * 1.1})`
+          : `rgba(98, 98, 98, ${alpha * 1.1})`;
+        bctx.beginPath();
+        bctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+        bctx.fill();
+      }
+
+      // Fine mineral speckle & pitted stone pores
+      for (let i = 0; i < 420; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const r = 0.8 + rng() * 2.1;
+        const dark = rng() > 0.38;
+        cctx.fillStyle = dark
+          ? `rgba(68, 58, 44, ${0.07 + rng() * 0.14})`
+          : `rgba(255, 248, 232, ${0.07 + rng() * 0.11})`;
+        cctx.fillRect(x, y, r, r);
+
+        bctx.fillStyle = dark ? 'rgba(55, 55, 55, 0.25)' : 'rgba(185, 185, 185, 0.2)';
+        bctx.fillRect(x, y, r, r);
+      }
+
+      if (variant === 'top') {
+        // Radial carved stone slab joints on the circular top
+        const cx = size / 2;
+        const cy = size / 2;
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2 + 0.25 + (rng() - 0.5) * 0.12;
+          const x0 = cx + Math.cos(ang) * 18;
+          const y0 = cy + Math.sin(ang) * 18;
+          const x1 = cx + Math.cos(ang) * (size * 0.52);
+          const y1 = cy + Math.sin(ang) * (size * 0.52);
+          cctx.strokeStyle = 'rgba(104, 88, 64, 0.28)';
+          cctx.lineWidth = 1.6;
+          cctx.beginPath();
+          cctx.moveTo(x0, y0);
+          cctx.lineTo(x1, y1);
+          cctx.stroke();
+
+          bctx.strokeStyle = 'rgba(38, 38, 38, 0.65)';
+          bctx.lineWidth = 2.0;
+          bctx.beginPath();
+          bctx.moveTo(x0, y0);
+          bctx.lineTo(x1, y1);
+          bctx.stroke();
+        }
+      } else {
+        // Staggered ashlar ruin stone blocks on the plinth base
+        const rows = 4;
+        const rowH = size / rows;
+        for (let row = 0; row < rows; row++) {
+          const y = row * rowH;
+          cctx.strokeStyle = 'rgba(54, 50, 44, 0.48)';
+          cctx.lineWidth = 2.2;
+          cctx.beginPath();
+          cctx.moveTo(0, y);
+          cctx.lineTo(size, y);
+          cctx.stroke();
+
+          bctx.strokeStyle = 'rgba(30, 30, 30, 0.8)';
+          bctx.lineWidth = 2.6;
+          bctx.beginPath();
+          bctx.moveTo(0, y);
+          bctx.lineTo(size, y);
+          bctx.stroke();
+
+          const cols = 5;
+          const offset = (row % 2) * (size / cols) * 0.5;
+          for (let col = 0; col < cols; col++) {
+            const x = (col * (size / cols) + offset) % size;
+            // Subtle per-block tonal shift
+            const tint = (rng() - 0.5) * 24;
+            cctx.fillStyle =
+              tint > 0
+                ? `rgba(220, 212, 196, ${Math.abs(tint) / 220})`
+                : `rgba(58, 54, 48, ${Math.abs(tint) / 200})`;
+            cctx.fillRect(x + 2, y + 2, size / cols - 4, rowH - 4);
+
+            cctx.strokeStyle = 'rgba(52, 48, 42, 0.45)';
+            cctx.lineWidth = 2;
+            cctx.beginPath();
+            cctx.moveTo(x, y);
+            cctx.lineTo(x, y + rowH);
+            cctx.stroke();
+
+            bctx.strokeStyle = 'rgba(32, 32, 32, 0.78)';
+            bctx.lineWidth = 2.4;
+            bctx.beginPath();
+            bctx.moveTo(x, y);
+            bctx.lineTo(x, y + rowH);
+            bctx.stroke();
+          }
+        }
+      }
+
+      // Organic branching weathered hairline cracks
+      const crackCount = variant === 'top' ? 7 : 6;
+      for (let c = 0; c < crackCount; c++) {
+        let px = rng() * size;
+        let py = rng() * size;
+        let ang = rng() * Math.PI * 2;
+        const steps = 6 + Math.floor(rng() * 6);
+        cctx.strokeStyle =
+          variant === 'top' ? 'rgba(82, 68, 48, 0.42)' : 'rgba(42, 38, 34, 0.52)';
+        cctx.lineWidth = 1.15;
+        bctx.strokeStyle = 'rgba(24, 24, 24, 0.82)';
+        bctx.lineWidth = 1.6;
+        cctx.beginPath();
+        bctx.beginPath();
+        cctx.moveTo(px, py);
+        bctx.moveTo(px, py);
+        for (let s = 0; s < steps; s++) {
+          ang += (rng() - 0.5) * 0.85;
+          px += Math.cos(ang) * (7 + rng() * 9);
+          py += Math.sin(ang) * (7 + rng() * 9);
+          cctx.lineTo(px, py);
+          bctx.lineTo(px, py);
+        }
+        cctx.stroke();
+        bctx.stroke();
+      }
+
+      const map = new THREE.CanvasTexture(colorCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = THREE.RepeatWrapping;
+      map.wrapT = THREE.RepeatWrapping;
+      if (variant === 'base') map.repeat.set(3, 1);
+
+      const bump = new THREE.CanvasTexture(bumpCanvas);
+      bump.wrapS = THREE.RepeatWrapping;
+      bump.wrapT = THREE.RepeatWrapping;
+      if (variant === 'base') bump.repeat.set(3, 1);
+
+      this.pedestalTextures.push(map, bump);
+      return { map, bump };
+    };
+
+    const topStoneTex = buildRuinStoneTextures('top');
+    const baseStoneTex = buildRuinStoneTextures('base');
+
+    // Chiseled beveled sandstone top slab (organic subtle rim chipping)
+    const topProfile = [
+      new THREE.Vector2(0.001, 0.0),
+      new THREE.Vector2(0.495, 0.0),
+      new THREE.Vector2(0.522, -0.014),
+      new THREE.Vector2(0.532, -0.042),
+      new THREE.Vector2(0.518, -0.078),
+      new THREE.Vector2(0.001, -0.078),
+    ];
+    const topGeo = new THREE.LatheGeometry(topProfile, 28);
+    const topPos = topGeo.attributes.position;
+    for (let i = 0; i < topPos.count; i++) {
+      const vx = topPos.getX(i);
+      const vy = topPos.getY(i);
+      const vz = topPos.getZ(i);
+      const r = Math.hypot(vx, vz);
+      if (r > 0.35) {
+        const ang = Math.atan2(vz, vx);
+        const chisel = 1 + 0.012 * Math.sin(ang * 7 + 0.4) + 0.008 * Math.cos(ang * 13 - 0.8);
+        topPos.setX(i, vx * chisel);
+        topPos.setZ(i, vz * chisel);
+        if (vy < -0.002 && vy > -0.075) {
+          topPos.setY(i, vy + 0.003 * Math.sin(ang * 9));
+        }
+      }
+    }
+    topGeo.computeVertexNormals();
+    // Planar top-down UVs on the circular top slab so cracks & radial slab seams map cleanly without polar stretching
+    const topUv = topGeo.attributes.uv;
+    for (let i = 0; i < topPos.count; i++) {
+      const vx = topPos.getX(i);
+      const vy = topPos.getY(i);
+      const vz = topPos.getZ(i);
+      if (vy > -0.018) {
+        topUv.setXY(i, vx / 1.06 + 0.5, vz / 1.06 + 0.5);
+      }
+    }
+    topUv.needsUpdate = true;
+
+    const topMat = new THREE.MeshStandardMaterial({
+      map: topStoneTex.map,
+      bumpMap: topStoneTex.bump,
+      bumpScale: 0.014,
+      roughness: 0.86,
+      metalness: 0.02,
+    });
     const topMesh = new THREE.Mesh(topGeo, topMat);
-    topMesh.position.y = -0.04;
     topMesh.receiveShadow = true;
     this.turntableGroup.add(topMesh);
 
-    const trimGeo = new THREE.CylinderGeometry(0.56, 0.6, 0.075, 32);
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xb98b5c, roughness: 0.85 });
+    // Stepped weathered ashlar stone plinth base (replaces flat brown cylinder!)
+    const baseProfile = [
+      new THREE.Vector2(0.001, -0.076),
+      new THREE.Vector2(0.505, -0.076),
+      new THREE.Vector2(0.545, -0.092),
+      new THREE.Vector2(0.558, -0.132),
+      new THREE.Vector2(0.592, -0.146),
+      new THREE.Vector2(0.602, -0.188),
+      new THREE.Vector2(0.001, -0.188),
+    ];
+    const trimGeo = new THREE.LatheGeometry(baseProfile, 24);
+    const trimPos = trimGeo.attributes.position;
+    for (let i = 0; i < trimPos.count; i++) {
+      const vx = trimPos.getX(i);
+      const vz = trimPos.getZ(i);
+      const r = Math.hypot(vx, vz);
+      if (r > 0.35) {
+        const ang = Math.atan2(vz, vx);
+        const chisel = 1 + 0.014 * Math.sin(ang * 6 - 0.5) + 0.009 * Math.cos(ang * 11 + 1.1);
+        trimPos.setX(i, vx * chisel);
+        trimPos.setZ(i, vz * chisel);
+      }
+    }
+    trimGeo.computeVertexNormals();
+
+    const trimMat = new THREE.MeshStandardMaterial({
+      map: baseStoneTex.map,
+      bumpMap: baseStoneTex.bump,
+      bumpScale: 0.018,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
     const trimMesh = new THREE.Mesh(trimGeo, trimMat);
-    trimMesh.position.y = -0.115;
     trimMesh.receiveShadow = true;
     this.turntableGroup.add(trimMesh);
 
-    const ringGeo = new THREE.RingGeometry(0.4, 0.45, 32);
+    // Inlaid weathered golden rune ring recessed cleanly on the sandstone slab
+    const ringGeo = new THREE.RingGeometry(0.39, 0.435, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshStandardMaterial({
-      color: 0xffd166,
-      emissive: 0xffb703,
-      emissiveIntensity: 0.25,
+      color: 0xe6b84c,
+      emissive: 0xc98a18,
+      emissiveIntensity: 0.16,
+      roughness: 0.58,
+      metalness: 0.18,
       side: THREE.DoubleSide,
     });
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.position.y = 0.002;
+    ringMesh.position.y = 0.0018;
     this.turntableGroup.add(ringMesh);
 
-    // Decorative mossy rim tufts on pedestal edge
-    const mossGeo = new THREE.SphereGeometry(0.048, 8, 8);
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x67c26f, roughness: 0.75 });
-    for (const ang of [1.85, 2.05, -1.75]) {
-      const m = new THREE.Mesh(mossGeo, mossMat);
-      m.scale.set(1.3, 0.55, 1.1);
-      m.position.set(Math.sin(ang) * 0.46, 0.008, Math.cos(ang) * 0.46);
-      this.turntableGroup.add(m);
-    }
-
-    this.pedestalGeos.push(topGeo, trimGeo, ringGeo, mossGeo);
-    this.pedestalMats.push(topMat, trimMat, ringMat, mossMat);
+    this.pedestalGeos.push(topGeo, trimGeo, ringGeo);
+    this.pedestalMats.push(topMat, trimMat, ringMat);
 
     // Small beveled 3D dual-arrow rotate indicator floating cleanly off to the right of the pedestal
     this.spinCueGroup = new THREE.Group();
@@ -2213,6 +2469,7 @@ export class CharacterTurntablePreview {
     this.rig.dispose();
     for (const g of this.pedestalGeos) g.dispose();
     for (const m of this.pedestalMats) m.dispose();
+    for (const t of this.pedestalTextures) t.dispose();
 
     this.renderer.dispose();
     if (canvas.parentElement === this.container) {
