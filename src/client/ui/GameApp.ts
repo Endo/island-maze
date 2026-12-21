@@ -693,6 +693,8 @@ export class GameApp {
             : 0;
         if (nextGemCount > prevGemCount) {
           this.sound.playGemPickup();
+          const newTotal = this.storage.addGems(nextGemCount - prevGemCount);
+          this.animateGemCounter(newTotal);
         }
         if (
           prevSnap.bridgeOpen[1] !== snap.bridgeOpen[1] ||
@@ -1038,11 +1040,25 @@ export class GameApp {
     btn.innerHTML = this.renderTitleMusicIconSvg(musicOn);
   }
 
+  private animateGemCounter(newTotal: number): void {
+    const pill = this.hudEl.querySelector<HTMLElement>('.hud-gem-pill');
+    const numEl = this.hudEl.querySelector<HTMLElement>('.hud-gem-num');
+    if (!pill || !numEl) return;
+    numEl.textContent = String(newTotal);
+    pill.classList.remove('is-gem-glow');
+    numEl.classList.remove('is-num-roll');
+    // Force reflow so rapid consecutive pickups re-trigger the smooth glow cleanly
+    void pill.offsetWidth;
+    pill.classList.add('is-gem-glow');
+    numEl.classList.add('is-num-roll');
+  }
+
   private renderHud(): void {
     const t = this.t;
     const lvl = this.currentLevel;
     const save = this.storage.getSave();
     const bestStars = this.storage.getBestStars(lvl.id);
+    const totalGems = this.storage.getTotalGems();
 
     const starsHtml = [1, 2, 3]
       .map((n) => renderStarSvg(n <= bestStars, 'hud-star'))
@@ -1067,13 +1083,29 @@ export class GameApp {
         <span class="hud-stars">${starsHtml}</span>
       </button>
 
-      <button type="button" class="hud-round-btn glossy-3d" data-action="open-menu" aria-label="${escapeHtml(t.menu)}" title="${escapeHtml(t.menu)}">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-          <line x1="4.5" y1="6.5" x2="19.5" y2="6.5"/>
-          <line x1="4.5" y1="12" x2="19.5" y2="12"/>
-          <line x1="4.5" y1="17.5" x2="19.5" y2="17.5"/>
-        </svg>
-      </button>
+      <div class="hud-right-col">
+        <button type="button" class="hud-round-btn glossy-3d" data-action="open-menu" aria-label="${escapeHtml(t.menu)}" title="${escapeHtml(t.menu)}">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <line x1="4.5" y1="6.5" x2="19.5" y2="6.5"/>
+            <line x1="4.5" y1="12" x2="19.5" y2="12"/>
+            <line x1="4.5" y1="17.5" x2="19.5" y2="17.5"/>
+          </svg>
+        </button>
+
+        <div class="hud-gem-pill" aria-label="Gems: ${totalGems}">
+          <svg class="hud-gem-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <polygon points="12 2 20 12 12 22 4 12" fill="url(#hudGemGrad)" stroke="#ffd6ea" stroke-width="1.6" stroke-linejoin="round"/>
+            <polygon points="12 2 16 12 12 22 8 12" fill="rgba(255,255,255,0.24)"/>
+            <defs>
+              <linearGradient id="hudGemGrad" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ff66b2"/>
+                <stop offset="100%" stop-color="#d61f77"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <span class="hud-gem-num">${totalGems}</span>
+        </div>
+      </div>
     `;
   }
 

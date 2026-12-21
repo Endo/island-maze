@@ -22,6 +22,7 @@ export interface GameSaveSlot {
   explorerName: string;
   hasCustomName: boolean;
   bestStars: Record<string, 0 | 1 | 2 | 3>;
+  totalGemsCollected: number;
   unlockedLevelIds: string[];
   unlockAll: boolean;
   lastLevelId: string | null;
@@ -45,6 +46,7 @@ export interface UnifiedSave {
   hasCustomName: boolean;
   locale: Locale;
   bestStars: Record<string, 0 | 1 | 2 | 3>;
+  totalGemsCollected: number;
   unlockedLevelIds: string[];
   unlockAll: boolean;
   lastLevelId: string | null;
@@ -211,6 +213,7 @@ function createSlot(
     explorerName: defaultNameForSlot(locale, slotNumber),
     hasCustomName: false,
     bestStars: {},
+    totalGemsCollected: 0,
     unlockedLevelIds: firstLevelId ? [firstLevelId] : [],
     unlockAll: false,
     lastLevelId: firstLevelId,
@@ -265,6 +268,10 @@ function sanitizeSlot(
     explorerName,
     hasCustomName,
     bestStars: sanitizeBestStars(obj.bestStars),
+    totalGemsCollected:
+      typeof obj.totalGemsCollected === 'number' && Number.isFinite(obj.totalGemsCollected) && obj.totalGemsCollected >= 0
+        ? Math.floor(obj.totalGemsCollected)
+        : Object.values(sanitizeBestStars(obj.bestStars)).filter((s) => s >= 2).length,
     unlockedLevelIds: sanitizeUnlockedLevelIds(obj.unlockedLevelIds, firstLevelId),
     unlockAll: Boolean(obj.unlockAll),
     lastLevelId: typeof obj.lastLevelId === 'string' ? obj.lastLevelId : firstLevelId,
@@ -377,6 +384,7 @@ function migrateFromV2(rawV2: unknown, firstLevelId: string | null): MultiSaveRo
       explorerName,
       hasCustomName,
       bestStars,
+      totalGemsCollected: Object.values(bestStars).filter((s) => s >= 2).length,
       unlockedLevelIds,
       unlockAll: Boolean(v2.unlockAll),
       lastLevelId: typeof v2.lastLevelId === 'string' ? v2.lastLevelId : firstLevelId,
@@ -531,6 +539,7 @@ export class StoryStorage {
       hasCustomName: slot.hasCustomName,
       locale: this.root.locale,
       bestStars: slot.bestStars,
+      totalGemsCollected: slot.totalGemsCollected,
       unlockedLevelIds: slot.unlockedLevelIds,
       unlockAll: slot.unlockAll,
       lastLevelId: slot.lastLevelId,
@@ -637,6 +646,20 @@ export class StoryStorage {
     }
     slot.updatedAt = Date.now();
     this.persist();
+  }
+
+  getTotalGems(): number {
+    const slot = this.getActiveSlot();
+    return slot ? slot.totalGemsCollected : 0;
+  }
+
+  addGems(delta: number): number {
+    if (delta <= 0) return this.getTotalGems();
+    const slot = this.ensureActiveSlot();
+    slot.totalGemsCollected = (slot.totalGemsCollected ?? 0) + Math.floor(delta);
+    slot.updatedAt = Date.now();
+    this.persist();
+    return slot.totalGemsCollected;
   }
 
   getTotalStars(levelIds: string[]): number {
