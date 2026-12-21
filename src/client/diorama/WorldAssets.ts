@@ -149,8 +149,8 @@ const MODEL_PATHS: Record<WorldModelKey, string> = {
   grassSmall: '/models/world/nature/Grass_Small.gltf',
   mapleTree: '/models/world/nature/MapleTree_1.gltf',
   // Kenney Pirate Kit
-  palmBend: '/models/world/pirate/palm-bend.glb',
-  palmStraight: '/models/world/pirate/palm-straight.glb',
+  palmBend: '/models/world/pirate/palm-bend.glb?v=2',
+  palmStraight: '/models/world/pirate/palm-straight.glb?v=2',
   palmDetailedStraight: '/models/world/pirate/palm-detailed-straight.glb',
   rocksSandA: '/models/world/pirate/rocks-sand-a.glb',
   rocksSandB: '/models/world/pirate/rocks-sand-b.glb',
