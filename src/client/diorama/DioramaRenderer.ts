@@ -3039,8 +3039,10 @@ export class DioramaRenderer implements IDioramaRenderer {
 
     // 7. Cluster gentle floating lilypads & water reeds naturally near coasts (no random tiny lone rocks!)
     const clusterCount = level.biome === 'lagoon' ? 6 : 4;
+    // Only scatter pond lily pads & cattails on freshwater biomes (Meadow & Lagoon) — never on open ocean biomes!
+    const isFreshwaterBiome = level.biome === 'meadow' || level.biome === 'lagoon';
     let placedClusters = 0;
-    for (let i = 0; i < clusterCount * 4 && placedClusters < clusterCount; i++) {
+    for (let i = 0; isFreshwaterBiome && i < clusterCount * 4 && placedClusters < clusterCount; i++) {
       if (solidCoords.length === 0) break;
       const anchor = solidCoords[Math.floor(rng() * solidCoords.length)];
       const ang = rng() * Math.PI * 2;
@@ -3762,10 +3764,12 @@ export class DioramaRenderer implements IDioramaRenderer {
           crystal.castShadow = true;
           islet.add(crystal);
         }
-      } else {
+      } else if (biome === 'meadow' || biome === 'lagoon') {
         addProp('bushSmallFlowers', 0.18, 0.35, 0.12, 0.26);
         addProp('waterplantA', -0.78, 0.04, 0.35, 1.5);
         addProp('waterlilyB', 0.88, 0.045, -0.32, 1.45);
+      } else {
+        addProp('bushSmallFlowers', 0.18, 0.35, 0.12, 0.24);
       }
       return;
     }
@@ -3803,7 +3807,6 @@ export class DioramaRenderer implements IDioramaRenderer {
         orb.position.set(0.44, 0.78, 0.22);
         islet.add(orb);
       }
-      addProp('waterlilyA', -0.92, 0.045, 0.38, 1.45);
     } else if (biome === 'pirate') {
       // Iconic Pirate Ships moored offshore & weathered shipwrecks in the surrounding sea!
       if (index % 2 === 0) {
