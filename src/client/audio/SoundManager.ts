@@ -53,11 +53,75 @@ export class SoundManager {
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmCache = new Map<string, HTMLAudioElement>();
   private fadeTimerId: number | null = null;
+  private isPageHidden = false;
 
   constructor(initialSfx = true, initialMusic = true) {
     this.sfxEnabled = initialSfx;
     this.musicEnabled = initialMusic;
+    if (typeof document !== 'undefined') {
+      this.isPageHidden = document.hidden || document.visibilityState !== 'visible';
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+      document.addEventListener('freeze', this.handlePageHide);
+      document.addEventListener('resume', this.handlePageShow);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.handlePageHide);
+      window.addEventListener('pageshow', this.handlePageShow);
+    }
     this.probeCustomAudio();
+  }
+
+  private handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return;
+    if (document.hidden || document.visibilityState !== 'visible') {
+      this.pauseForBackground();
+    } else {
+      this.resumeFromBackground();
+    }
+  };
+
+  private handlePageHide = (): void => {
+    this.pauseForBackground();
+  };
+
+  private handlePageShow = (): void => {
+    if (typeof document !== 'undefined' && (document.hidden || document.visibilityState !== 'visible')) {
+      return;
+    }
+    this.resumeFromBackground();
+  };
+
+  private pauseForBackground(): void {
+    this.isPageHidden = true;
+    if (this.fadeTimerId !== null) {
+      window.clearInterval(this.fadeTimerId);
+      this.fadeTimerId = null;
+    }
+    for (const audio of this.bgmCache.values()) {
+      if (!audio.paused) {
+        audio.pause();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  private resumeFromBackground(): void {
+    this.isPageHidden = false;
+    if (this.unlocked && this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.musicEnabled && this.unlocked) {
+      if (this.bgmAudio) {
+        this.bgmAudio.volume = BGM_VOLUME;
+        if (this.bgmAudio.paused) {
+          this.bgmAudio.play().catch(() => {});
+        }
+      } else {
+        this.syncBgmTrack();
+      }
+    }
   }
 
   setSfxEnabled(enabled: boolean): void {
@@ -74,9 +138,11 @@ export class SoundManager {
     }
     if (enabled) {
       this.bgmAudio.volume = BGM_VOLUME;
-      this.bgmAudio.play().catch(() => {
-        // Autoplay policy will resume on next user unlock()
-      });
+      if (!this.isPageHidden) {
+        this.bgmAudio.play().catch(() => {
+          // Autoplay policy will resume on next user unlock()
+        });
+      }
     } else {
       this.bgmAudio.pause();
     }
@@ -89,6 +155,7 @@ export class SoundManager {
 
   unlock(): void {
     this.unlocked = true;
+    if (this.isPageHidden) return;
     const ctx = this.ensureContext();
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
@@ -100,6 +167,15 @@ export class SoundManager {
   }
 
   dispose(): void {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      document.removeEventListener('freeze', this.handlePageHide);
+      document.removeEventListener('resume', this.handlePageShow);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.handlePageHide);
+      window.removeEventListener('pageshow', this.handlePageShow);
+    }
     if (this.fadeTimerId !== null) {
       window.clearInterval(this.fadeTimerId);
       this.fadeTimerId = null;
@@ -179,7 +255,7 @@ export class SoundManager {
     this.bgmAudio = nextAudio;
     this.activeMusicUrl = targetUrl;
 
-    if (!this.musicEnabled || !this.unlocked) {
+    if (!this.musicEnabled || !this.unlocked || this.isPageHidden) {
       if (prevAudio) prevAudio.pause();
       nextAudio.volume = BGM_VOLUME;
       return;
