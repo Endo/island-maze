@@ -76,5 +76,16 @@ These rules are **mandatory** whenever adding, modifying, or wiring 3D models, b
 - Never delete curated levels when inserting new ramp-up levels; shift later levels forward instead.
 - **No Repeated Solution Templates:** Never repeat the same canonical program structure (e.g., `PATH: [1], r1: [F, R@amber, L@coral, 1]` or `PATH: [2, 2, 2], r1: [F, F], r2: [1, R]`) across consecutive or multiple levels in a chapter — vary program architecture (setup-then-loop, conditional Totem 2 subroutines, mutual ping-pong `r1 <-> r2`, non-recursive `PATH: [1, R, 1]`, post-recursion unwind, etc.).
 - **One Mechanic Per Tile (Never Stack Runes on Switches/Bridges/Portals):** Never combine a floor rune (`signal`) on the same tile as a pressure switch, drawbridge, portal, bounce pad, or stone pit — the 3D prop obscures the rune symbol and makes the tile unreadable. Always place runes on clean standalone floor tiles.
-- **Asymmetric Spirit Levels:** Spirit (`twinStart`) levels must NEVER be exact parallel mirrors where solving only the Hero automatically solves the Spirit — give them genuinely different layouts, orientations, bump-rails, split runes, or cross-character interactions (like filling a pit or opening a bridge for each other).
+- **Asymmetric Spirit Levels:** Spirit (`twinStart`) levels must NEVER be exact parallel mirrors where solving only the Hero automatically solves the Spirit — give them genuinely different layouts, orientations, bump-rails, split runes, or cross-character interactions (like filling a pit or opening a bridge for each other). Never spawn either character on a `goal` tile or route a character through one chest on the way to another.
 - Keep all player-facing EN/ES UI and tutorials warm, playful, and **100% free of coding/STEM jargon**.
+
+---
+
+## 7. Art, Tutorial, Audio & Campaign Conventions
+
+- **Spirit Terminology:** The translucent blue companion (`twinStart` in code) is a **spirit of the hero** — in player-facing EN/ES copy, refer to *"your hero"* / *"spirit"*, not *"your twin"*.
+- **Weathered, Grounded Props (No Bling):** The treasure chest sits directly on the sandstone tile (no carpet) in sun-bleached weathered oak, antique bronze/iron straps, and a dark keyhole — detailed and handcrafted, never garish or blinged out.
+- **3D Spirit Aura (No Ground Blobs):** Spirit auras wrap the 3D body (`NormalBlending` Fresnel shell + soft halo sprite + wisps in `CharacterModels.ts`) — never flat `AdditiveBlending` ground discs that clip to white on sunlit sandstone.
+- **Tutorial Copy & Calm Playback:** Guided tutorials (`guidedStages`) must introduce the *concept first* in a warm, curious voice before inviting a single tap (never bark orders), include the dismiss `×` button, and keep the actions bar calm during playback (no rapid real-time badge churn on slots).
+- **Mobile Background Audio:** `SoundManager` must always pause BGM and suspend Web Audio on `visibilitychange`, `pagehide`, and `freeze`, and resume cleanly when visible.
+- **Current Campaign (11 Chapters):** Ch 1–8 core mechanics, Ch 9 Pirate Cove (Spirit coop, spirit-triggered runes, boulder-into-pit filling), Ch 10 Grand Gauntlet (diversified multi-mechanic mastery), Ch 11 Echo Recall (`return` / Recall action + post-Recall unwinding, phase shifts, and boomerang backtracking).
